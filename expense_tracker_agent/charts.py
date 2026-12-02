@@ -42,8 +42,8 @@ def _add_month_separators(fig, iso_weeks: list) -> None:
             )
 
 
-def kpi_stats(start_date: str, end_date: str) -> dict:
-    rows = fetch_expenses(start_date, end_date)
+def kpi_stats(start_date: str, end_date: str, include_recurring: bool = True) -> dict:
+    rows = fetch_expenses(start_date, end_date, include_recurring)
     total = sum(r["amount"] for r in rows)
     count = len(rows)
     if rows:
@@ -55,8 +55,9 @@ def kpi_stats(start_date: str, end_date: str) -> dict:
     return {"total": total, "count": count, "avg_per_day": avg}
 
 
-def monthly_trend_data(start_date: str = None, end_date: str = None) -> pd.DataFrame:
-    rows = fetch_expenses(start_date, end_date)
+def monthly_trend_data(start_date: str = None, end_date: str = None,
+                       include_recurring: bool = True) -> pd.DataFrame:
+    rows = fetch_expenses(start_date, end_date, include_recurring)
     if not rows:
         return pd.DataFrame(columns=["month", "total"])
     df = pd.DataFrame(rows)
@@ -64,16 +65,17 @@ def monthly_trend_data(start_date: str = None, end_date: str = None) -> pd.DataF
     return df.groupby("month")["amount"].sum().reset_index().rename(columns={"amount": "total"})
 
 
-def category_breakdown_data(start_date: str, end_date: str) -> pd.DataFrame:
-    rows = fetch_expenses(start_date, end_date)
+def category_breakdown_data(start_date: str, end_date: str,
+                            include_recurring: bool = True) -> pd.DataFrame:
+    rows = fetch_expenses(start_date, end_date, include_recurring)
     if not rows:
         return pd.DataFrame(columns=["category", "total"])
     df = pd.DataFrame(rows)
     return df.groupby("category")["amount"].sum().reset_index().rename(columns={"amount": "total"})
 
 
-def weekly_bar_data(start_date: str, end_date: str) -> pd.DataFrame:
-    rows = fetch_expenses(start_date, end_date)
+def weekly_bar_data(start_date: str, end_date: str, include_recurring: bool = True) -> pd.DataFrame:
+    rows = fetch_expenses(start_date, end_date, include_recurring)
     if not rows:
         return pd.DataFrame(columns=["week", "total"])
     df = pd.DataFrame(rows)
@@ -81,8 +83,9 @@ def weekly_bar_data(start_date: str, end_date: str) -> pd.DataFrame:
     return df.groupby("week")["amount"].sum().reset_index().rename(columns={"amount": "total"})
 
 
-def top_merchants_data(start_date: str, end_date: str, n: int = 10) -> pd.DataFrame:
-    rows = fetch_expenses(start_date, end_date)
+def top_merchants_data(start_date: str, end_date: str, n: int = 10,
+                       include_recurring: bool = True) -> pd.DataFrame:
+    rows = fetch_expenses(start_date, end_date, include_recurring)
     if not rows:
         return pd.DataFrame(columns=["merchant", "total"])
     df = pd.DataFrame(rows)
@@ -102,8 +105,9 @@ _GROCERY_DRUGSTORE_MERCHANTS = {"edeka", "lidl", "aldi", "netto", "dm", "müller
                                  "rossmann", "kaufland"}
 
 
-def sub_expense_breakdown_data(start_date: str, end_date: str) -> pd.DataFrame:
-    expenses = fetch_expenses(start_date, end_date)
+def sub_expense_breakdown_data(start_date: str, end_date: str,
+                               include_recurring: bool = True) -> pd.DataFrame:
+    expenses = fetch_expenses(start_date, end_date, include_recurring)
     rows = [
         {"merchant": e["merchant"], "category": e["category"], "amount": e["amount"]}
         for e in expenses
@@ -115,8 +119,8 @@ def sub_expense_breakdown_data(start_date: str, end_date: str) -> pd.DataFrame:
     return df.groupby(["merchant", "category"], as_index=False)["amount"].sum()
 
 
-def heatmap_data(start_date: str, end_date: str) -> pd.DataFrame:
-    rows = fetch_expenses(start_date, end_date)
+def heatmap_data(start_date: str, end_date: str, include_recurring: bool = True) -> pd.DataFrame:
+    rows = fetch_expenses(start_date, end_date, include_recurring)
     if not rows:
         return pd.DataFrame(columns=["date", "total"])
     df = pd.DataFrame(rows)
@@ -125,9 +129,10 @@ def heatmap_data(start_date: str, end_date: str) -> pd.DataFrame:
 
 # --- Figure builders ---
 
-def fig_monthly_trend(start_date: str = None, end_date: str = None) -> Figure:
+def fig_monthly_trend(start_date: str = None, end_date: str = None,
+                      include_recurring: bool = True) -> Figure:
     from datetime import date as _date
-    rows = fetch_expenses(start_date, end_date)
+    rows = fetch_expenses(start_date, end_date, include_recurring)
     if not rows:
         return go.Figure().add_annotation(text="No data yet", showarrow=False)
 
@@ -165,8 +170,8 @@ def fig_monthly_trend(start_date: str = None, end_date: str = None) -> Figure:
     return fig
 
 
-def fig_category_donut(start_date: str, end_date: str) -> Figure:
-    df = category_breakdown_data(start_date, end_date)
+def fig_category_donut(start_date: str, end_date: str, include_recurring: bool = True) -> Figure:
+    df = category_breakdown_data(start_date, end_date, include_recurring)
     if df.empty:
         return go.Figure().add_annotation(text="No data yet", showarrow=False)
     return px.pie(df, names="category", values="total", hole=0.45,
@@ -174,8 +179,8 @@ def fig_category_donut(start_date: str, end_date: str) -> Figure:
                   color_discrete_sequence=["#0d9488", "#3b82f6", "#f59e0b", "#8b5cf6", "#ef4444", "#84cc16", "#f97316"])
 
 
-def fig_weekly_bar(start_date: str, end_date: str) -> Figure:
-    df = weekly_bar_data(start_date, end_date)
+def fig_weekly_bar(start_date: str, end_date: str, include_recurring: bool = True) -> Figure:
+    df = weekly_bar_data(start_date, end_date, include_recurring)
     if df.empty:
         return go.Figure().add_annotation(text="No data yet", showarrow=False)
     df["label"] = df["week"].apply(_week_label)
@@ -188,8 +193,8 @@ def fig_weekly_bar(start_date: str, end_date: str) -> Figure:
     return fig
 
 
-def fig_top_merchants(start_date: str, end_date: str) -> Figure:
-    df = top_merchants_data(start_date, end_date)
+def fig_top_merchants(start_date: str, end_date: str, include_recurring: bool = True) -> Figure:
+    df = top_merchants_data(start_date, end_date, include_recurring=include_recurring)
     if df.empty:
         return go.Figure().add_annotation(text="No data yet", showarrow=False)
     return px.bar(df.sort_values("total"), x="total", y="merchant",
@@ -199,8 +204,9 @@ def fig_top_merchants(start_date: str, end_date: str) -> Figure:
                   color_discrete_sequence=["#0d9488"])
 
 
-def fig_sub_expense_breakdown(start_date: str, end_date: str) -> Figure:
-    df = sub_expense_breakdown_data(start_date, end_date)
+def fig_sub_expense_breakdown(start_date: str, end_date: str,
+                              include_recurring: bool = True) -> Figure:
+    df = sub_expense_breakdown_data(start_date, end_date, include_recurring)
     if df.empty:
         return go.Figure().add_annotation(text="No grocery/drugstore data yet", showarrow=False)
     fig = px.bar(df, x="merchant", y="amount", color="category",
@@ -211,9 +217,10 @@ def fig_sub_expense_breakdown(start_date: str, end_date: str) -> Figure:
     return fig
 
 
-def fig_weekly_groceries_trend(start_date: str, end_date: str) -> Figure:
+def fig_weekly_groceries_trend(start_date: str, end_date: str,
+                               include_recurring: bool = True) -> Figure:
     import numpy as np
-    rows = fetch_expenses(start_date, end_date)
+    rows = fetch_expenses(start_date, end_date, include_recurring)
     if not rows:
         return go.Figure().add_annotation(text="No data yet", showarrow=False)
     df = pd.DataFrame(rows)
@@ -255,8 +262,8 @@ def fig_weekly_groceries_trend(start_date: str, end_date: str) -> Figure:
     return fig
 
 
-def fig_heatmap(start_date: str, end_date: str) -> Figure:
-    df = heatmap_data(start_date, end_date)
+def fig_heatmap(start_date: str, end_date: str, include_recurring: bool = True) -> Figure:
+    df = heatmap_data(start_date, end_date, include_recurring)
     if df.empty:
         return go.Figure().add_annotation(text="No data yet", showarrow=False)
     df["date_obj"] = pd.to_datetime(df["date"])

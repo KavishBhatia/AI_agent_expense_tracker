@@ -47,6 +47,16 @@ Current decisions behind the app. The original CSV-era research (stdlib `csv` pe
 
 **Decision**: Plotly Dash with Dash Bootstrap Components, multi-page, plus an `agent_bridge` that wraps the async ADK runner behind a sync `chat()` call on a background event loop.
 
+## 9. Recurring expenses
+
+**Decisions**:
+- **Anchor-based schedule.** Every occurrence is computed from the start date, never by adding to the previous date, so a monthly item on the 31st goes Jan 31 -> Feb 28 -> Mar 31 instead of drifting to the 28th.
+- **Catch-up, once per day.** The app is not a daemon, so due expenses are generated at start and before the first request of each day (`server.before_request` + an in-memory "last run" date). This also covers a long-running app passing midnight and runs before any page callback, so there is no render/generate race.
+- **Idempotent by construction.** A partial unique index on `(recurring_id, date)` plus `INSERT OR IGNORE`; a soft-deleted occurrence keeps its slot and is never regenerated.
+- **No back-fill** for past start dates, edits that change the schedule, or resuming after a pause: the first expense is the next due date on or after today. Overdue occurrences of an unchanged schedule are still caught up.
+- **Hidden on the dashboard by default.** One large fixed payment on a single day dwarfs the everyday bars, so the dashboard filters `source = 'recurring'` out via `fetch_expenses(include_recurring=False)` behind a switch (default off). The filter is an opt-in parameter, so History, budgets and the chat tools keep seeing every expense. Budget bars deliberately count recurring spending: a rent payment should use up the Housing budget.
+- **Monthly cost is normalised** (weekly x 52/12, yearly / 12) and shown next to the real spending of the current month, because the two answer different questions (what my commitments cost vs. what I actually spent).
+
 ## 8. Backup
 
 **Decision**: A standalone script copies both databases locally and to Google Drive via OAuth, run daily by a macOS schedule installed with `scripts/install_backup_schedule.sh`.

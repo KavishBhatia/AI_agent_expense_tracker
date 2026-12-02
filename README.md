@@ -6,13 +6,14 @@ A personal expense tracker with a conversational AI agent and a web dashboard. L
 
 | Page | What it does |
 |------|-------------|
-| **Dashboard** | KPI cards, daily/monthly trend, category donut, top merchants, heatmap. Click any bar to drill down into that day's transactions. |
+| **Dashboard** | KPI cards, daily/monthly trend, category donut, top merchants, heatmap. Click any bar to drill down into that day's transactions. Recurring expenses (rent, subscriptions…) are hidden by default so everyday spending stays readable; an "Include recurring expenses" switch shows them. |
 | **Add Expense** | Chat with a Gemini-powered agent — "€9.49 at Edeka on 10/06" just works. Pick a date from the date picker or leave it blank for today. If Gemini is unavailable, a backup AI (Groq open models, optional) or built-in offline rules still understand the store, purpose, category and date; see [When Gemini is unavailable](#when-gemini-is-unavailable). |
 | **Import CSV** | Upload a CSV, auto-detect date/cost/merchant columns (DD/MM/YYYY aware), preview before committing, get per-row error detail on failures. |
 | **Scan Receipt** | Upload a receipt photo — Gemini Vision extracts the merchant, total, and individual line items into an editable table before saving. |
 | **History** | Search expenses by keyword, see per-category averages, edit entries, and delete with confirmation and undo. A notice offers to re-check expenses that were saved while Gemini was down. |
 | **Trips** | Track expenses per trip in a separate database: add manually or import CSV, edit, and get duplicate detection plus a daily chart. |
 | **Budgets** | Set a monthly limit per category; the dashboard shows progress bars and alerts. |
+| **Recurring** | Add fixed costs (rent, subscriptions, insurance) once; they are added automatically every week, month or year. Shows your normalised monthly cost of everything recurring next to this month's real spending. Pause, resume, edit or end an item any time. |
 | **Backup** | Daily backup of both databases, locally and to Google Drive (see `scripts/`). |
 
 ## Tech stack
@@ -75,6 +76,7 @@ AI_agent_expense_tracker/
 │   ├── import_csv.py
 │   ├── scan_receipt.py
 │   ├── budgets.py
+│   ├── recurring.py
 │   ├── backup.py
 │   ├── trips.py
 │   └── trip_detail.py
@@ -82,6 +84,7 @@ AI_agent_expense_tracker/
 │   ├── agent.py                    # ADK root agent
 │   ├── tools.py                    # Agent tools (add, list, calculate…)
 │   ├── db.py                       # SQLite layer (expenses.db)
+│   ├── recurring.py                # Recurring expenses: schedule, catch-up, monthly cost
 │   ├── trip_db.py                  # SQLite layer (trips.db)
 │   ├── categoriser.py              # Rule-based + Gemini categorisation
 │   ├── offline_rules.py            # No-network parsing: store, purpose, amount, date, category
@@ -106,6 +109,8 @@ AI_agent_expense_tracker/
     ├── test_backup_llm.py
     ├── test_fallback.py
     ├── test_history_recheck.py
+    ├── test_recurring.py
+    ├── test_pages_recurring.py
     ├── test_backup_script.py
     ├── test_pages_*.py             # Dash page callbacks (budgets, trips, dashboard, history, import, scan…)
     └── test_receipt_scanner.py

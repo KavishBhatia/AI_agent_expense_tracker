@@ -78,6 +78,30 @@ def init_db() -> None:
         existing_cols = [r[1] for r in conn.execute("PRAGMA table_info(expenses)").fetchall()]
         if "deleted" not in existing_cols:
             conn.execute("ALTER TABLE expenses ADD COLUMN deleted INTEGER NOT NULL DEFAULT 0")
+        # Migration: recurring expenses (see recurring.py). `recurring_id` links a generated
+        # expense to its recurring item; the partial unique index makes generation idempotent
+        # (a soft-deleted occurrence still holds its slot, so it is never regenerated).
+        if "recurring_id" not in existing_cols:
+            conn.execute("ALTER TABLE expenses ADD COLUMN recurring_id INTEGER")
+        conn.execute("""
+            CREATE TABLE IF NOT EXISTS recurring_expenses (
+                id          INTEGER PRIMARY KEY AUTOINCREMENT,
+                amount      REAL    NOT NULL,
+                merchant    TEXT,
+                category    TEXT    NOT NULL,
+                description TEXT    NOT NULL,
+                frequency   TEXT    NOT NULL,
+                start_date  TEXT    NOT NULL,
+                end_date    TEXT,
+                next_due    TEXT    NOT NULL,
+                active      INTEGER NOT NULL DEFAULT 1,
+                created_at  TEXT    NOT NULL
+            )
+        """)
+        conn.execute(
+            "CREATE UNIQUE INDEX IF NOT EXISTS ux_expenses_recurring "
+            "ON expenses(recurring_id, date) WHERE recurring_id IS NOT NULL"
+        )
         conn.execute("""
             CREATE TABLE IF NOT EXISTS expense_items (
                 id          INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -179,9 +203,14 @@ def insert_expense_item(parent_id: int, amount: float, description: str, categor
 def fetch_expenses(
     start_date: Optional[str] = None,
     end_date: Optional[str] = None,
+    include_recurring: bool = True,
 ) -> list[dict]:
+    """Non-deleted expenses, oldest first. include_recurring=False drops the expenses that
+    recurring items generated (the dashboard hides them so everyday spending stays readable)."""
     sql = "SELECT * FROM expenses WHERE deleted = 0"
     params: list = []
+    if not include_recurring:
+        sql += " AND source != 'recurring'"
     if start_date:
         sql += " AND date >= ?"
         params.append(start_date)
@@ -247,6 +276,114 @@ def delete_expense(expense_id: int) -> None:
 def restore_expense(expense_id: int) -> None:
     with _conn() as conn:
         conn.execute("UPDATE expenses SET deleted = 0 WHERE id = ?", (expense_id,))
+
+
+# ── Recurring expenses ────────────────────────────────────────────────────────
+
+def insert_recurring(
+    amount: float,
+    category: str,
+    description: str,
+    merchant: Optional[str],
+    frequency: str,
+    start_date: str,
+    end_date: Optional[str],
+    next_due: str,
+) -> int:
+    with _conn() as conn:
+        cur = conn.execute(
+            "INSERT INTO recurring_expenses "
+            "(amount, merchant, category, description, frequency, start_date, end_date, "
+            "next_due, active, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, 1, ?)",
+            (amount, normalize_merchant(merchant), category, description, frequency,
+             start_date, end_date, next_due, datetime.now().isoformat(timespec="seconds")),
+        )
+        return cur.lastrowid
+
+
+def fetch_recurring() -> list[dict]:
+    with _conn() as conn:
+        rows = conn.execute("SELECT * FROM recurring_expenses ORDER BY id").fetchall()
+    return [dict(r) for r in rows]
+
+
+def fetch_recurring_item(recurring_id: int) -> Optional[dict]:
+    with _conn() as conn:
+        row = conn.execute(
+            "SELECT * FROM recurring_expenses WHERE id = ?", (recurring_id,)
+        ).fetchone()
+    return dict(row) if row else None
+
+
+def update_recurring(
+    recurring_id: int,
+    amount: float,
+    category: str,
+    description: str,
+    merchant: Optional[str],
+    frequency: str,
+    start_date: str,
+    end_date: Optional[str],
+    next_due: str,
+) -> bool:
+    """Update every editable field. Returns False if the item does not exist."""
+    with _conn() as conn:
+        cur = conn.execute(
+            "UPDATE recurring_expenses SET amount = ?, category = ?, description = ?, "
+            "merchant = ?, frequency = ?, start_date = ?, end_date = ?, next_due = ? "
+            "WHERE id = ?",
+            (amount, category, description, normalize_merchant(merchant), frequency,
+             start_date, end_date, next_due, recurring_id),
+        )
+        return cur.rowcount > 0
+
+
+def set_recurring_next_due(recurring_id: int, next_due: str) -> None:
+    with _conn() as conn:
+        conn.execute(
+            "UPDATE recurring_expenses SET next_due = ? WHERE id = ?", (next_due, recurring_id)
+        )
+
+
+def set_recurring_active(recurring_id: int, active: bool, next_due: Optional[str] = None) -> None:
+    """Pause or resume; resuming also sets the next due date (no back-fill of the pause)."""
+    with _conn() as conn:
+        if next_due is None:
+            conn.execute(
+                "UPDATE recurring_expenses SET active = ? WHERE id = ?",
+                (1 if active else 0, recurring_id),
+            )
+        else:
+            conn.execute(
+                "UPDATE recurring_expenses SET active = ?, next_due = ? WHERE id = ?",
+                (1 if active else 0, next_due, recurring_id),
+            )
+
+
+def delete_recurring(recurring_id: int) -> None:
+    """Remove the schedule; expenses it already generated stay as normal history."""
+    with _conn() as conn:
+        conn.execute("DELETE FROM recurring_expenses WHERE id = ?", (recurring_id,))
+
+
+def insert_recurring_occurrence(
+    recurring_id: int,
+    amount: float,
+    category: str,
+    description: str,
+    merchant: Optional[str],
+    date: str,
+) -> bool:
+    """Insert one generated expense; returns False if that occurrence already exists."""
+    ts = datetime.now().isoformat(timespec="seconds")
+    with _conn() as conn:
+        cur = conn.execute(
+            "INSERT OR IGNORE INTO expenses "
+            "(amount, merchant, category, description, date, timestamp, source, recurring_id) "
+            "VALUES (?, ?, ?, ?, ?, ?, 'recurring', ?)",
+            (amount, normalize_merchant(merchant), category, description, date, ts, recurring_id),
+        )
+        return cur.rowcount > 0
 
 
 def fetch_expenses_by_source(sources) -> list[dict]:

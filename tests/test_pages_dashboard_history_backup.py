@@ -298,7 +298,7 @@ class TestUpdateDashboard(BaseDbTest):
                           return_value={"total": 0, "count": 0, "avg_per_day": 0}) as kpi, \
              patch.object(dashboard, "_date_range", return_value=("2026-01-01", "2026-01-31")):
             dashboard.update_dashboard("this_month", None)
-        kpi.assert_called_once_with("2026-01-01", "2026-01-31")
+        kpi.assert_called_once_with("2026-01-01", "2026-01-31", include_recurring=False)
 
 
 class TestShowDayDetail(BaseDbTest):

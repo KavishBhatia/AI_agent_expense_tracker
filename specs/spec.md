@@ -48,6 +48,15 @@ A local, single-user expense tracker with two ways in: a conversational Gemini a
 - Offline duplicates (same date + merchant + amount) are not saved. Sub-items and queries stay Gemini-only.
 - Saved rows get `source` = `chat_backup_ai` or `chat_offline`. History shows a notice with a **Re-check with Gemini** button that re-categorises only those rows and sets `source` to `ai_chat`. Gemini decides from the description (merchant rules are skipped, so a store rule never overrides what was bought), and it runs in strict mode: if Gemini fails, or returns an unknown category, nothing changes and the user is told the re-check could not be done. Editing a flagged expense by hand sets `source` to `chat_reviewed`, so a re-check never overwrites it.
 
+### R10 — Recurring expenses
+- A **Recurring** page (tools drawer) manages fixed costs: amount, description, optional merchant, category, frequency (weekly, monthly, yearly), start date and optional end date. Items can be edited, paused, resumed and deleted.
+- Expenses are added automatically when they fall due (`source` = `recurring`, linked by `recurring_id`). A catch-up runs at app start and before the first request of each day, so occurrences that fell due while the app was closed are added once and never duplicated; a deleted occurrence is never regenerated.
+- **No back-fill:** a start date in the past is not back-filled; the first expense is the next due date on or after the day the item is created, edited (schedule change) or resumed.
+- Monthly items follow their anchor day and clamp in shorter months (31st becomes 28/29/30 without drifting); yearly 29 Feb becomes 28 Feb in normal years.
+- Deleting an item stops future expenses but keeps those already added. Editing amount, description or category only affects future occurrences.
+- The **dashboard hides recurring expenses by default** (KPI cards, every chart and the click-through drill-down), so a rent payment does not dwarf the everyday bars; an "Include recurring expenses" switch (off by default) shows them. Budget progress bars always count recurring spending, and History, the Recurring page and the chat tools always show everything.
+- The page shows the normalised monthly cost of all active items (weekly x 52/12, yearly / 12) next to this month's real spending across all expenses and the part of it that came from recurring items.
+
 ## Constraints
 - Local-only, single-user, personal scale (hundreds to low thousands of rows).
 - Python >=3.11, managed with `uv`; `GOOGLE_API_KEY` is required for the agent, categoriser fallback and receipt scan; `GROQ_API_KEY` is optional (backup AI). `.env` is loaded by `app.py`.
