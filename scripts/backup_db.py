@@ -42,6 +42,10 @@ def _db_path(env_var: str, filename: str) -> Path:
     return Path(override).expanduser().resolve() if override else PROJECT_ROOT / filename
 
 
+from dotenv import load_dotenv
+
+load_dotenv(PROJECT_ROOT / ".env", override=False)
+
 DB_PATH = _db_path("EXPENSE_DB_PATH", "expenses.db")
 TRIPS_DB_PATH = _db_path("TRIPS_DB_PATH", "trips.db")
 
