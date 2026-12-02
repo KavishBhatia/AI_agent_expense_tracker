@@ -290,7 +290,7 @@ def _parse_chart_label(raw) -> tuple[str, str, str, bool] | None:
 @callback(
     Output("day-drilldown", "children"),
     Input("chart-trend", "clickData"),
-    State("dash-include-recurring", "value"),
+    Input("dash-include-recurring", "value"),
     prevent_initial_call=True,
 )
 def show_day_detail(click_data, include_recurring=False):
