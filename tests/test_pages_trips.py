@@ -60,6 +60,11 @@ def _find(node, cls):
     return [n for n in _walk(node) if isinstance(n, cls)]
 
 
+def _ids(node) -> list:
+    """Ids of every component in a tree."""
+    return [n.id for n in _walk(node) if getattr(n, "id", None) is not None]
+
+
 def _ctx(triggered_id=None, triggered=None):
     return SimpleNamespace(
         triggered_id=triggered_id,
@@ -230,36 +235,93 @@ class TestOpenDeleteTripModal(BaseTripPageTest):
 
 
 class TestHandleDelTripConfirm(BaseTripPageTest):
-    def test_confirm_deletes_trip_and_expenses_and_refreshes_list(self):
+    def confirm(self, tid):
+        with patch.object(dash, "callback_context", _ctx("confirm-del-trip-btn")):
+            return trips_page.handle_del_trip_confirm(1, None, tid)
+
+    def test_confirm_hides_trip_and_expenses_and_refreshes_list(self):
         keep = create_trip("Keep")
         gone = create_trip("Gone")
         self.add(gone)
-        with patch.object(dash, "callback_context", _ctx("confirm-del-trip-btn")):
-            is_open, children = trips_page.handle_del_trip_confirm(1, None, gone)
+        is_open, children, *_ = self.confirm(gone)
         self.assertFalse(is_open)
         self.assertEqual([t["id"] for t in fetch_trips()], [keep])
         self.assertEqual(fetch_trip_expenses(gone), [])
         self.assertEqual(len(children), 1)
 
+    def test_confirm_shows_the_undo_toast_with_the_trip_name(self):
+        tid = create_trip("Rome")
+        _, _, style, text, last = self.confirm(tid)
+        self.assertEqual(style["display"], "block")
+        self.assertIn("Rome", text)
+        self.assertEqual(last, {"id": tid, "name": "Rome"})
+
     def test_confirm_last_trip_shows_empty_state(self):
         tid = create_trip("Only")
-        with patch.object(dash, "callback_context", _ctx("confirm-del-trip-btn")):
-            _, children = trips_page.handle_del_trip_confirm(1, None, tid)
+        _, children, *_ = self.confirm(tid)
         self.assertIn("No trips yet", _text(children))
 
     def test_cancel_deletes_nothing(self):
         tid = create_trip("Stay")
         with patch.object(dash, "callback_context", _ctx("confirm-del-trip-cancel")):
             result = trips_page.handle_del_trip_confirm(None, 1, tid)
-        self.assertEqual(result, (False, NO_UPDATE))
+        self.assertEqual(result, (False,) + (NO_UPDATE,) * 4)
         self.assertEqual(len(fetch_trips()), 1)
 
     def test_confirm_without_pending_id_deletes_nothing(self):
         create_trip("Stay")
         with patch.object(dash, "callback_context", _ctx("confirm-del-trip-btn")):
             result = trips_page.handle_del_trip_confirm(1, None, None)
-        self.assertEqual(result, (False, NO_UPDATE))
+        self.assertEqual(result, (False,) + (NO_UPDATE,) * 4)
         self.assertEqual(len(fetch_trips()), 1)
+
+    def test_deleting_an_unknown_trip_still_works_without_a_name(self):
+        _, _, _, text, last = self.confirm(999)
+        self.assertIn("trip #999", text)
+        self.assertEqual(last["id"], 999)
+
+
+class TestUndoTripDelete(BaseTripPageTest):
+    def setUp(self):
+        super().setUp()
+        self.tid = create_trip("Rome")
+        self.eid = self.add(self.tid, 12.0, "Cafe")
+        with patch.object(dash, "callback_context", _ctx("confirm-del-trip-btn")):
+            *_, self.last = trips_page.handle_del_trip_confirm(1, None, self.tid)
+
+    def test_undo_brings_back_the_trip_with_its_expenses(self):
+        self.assertEqual(fetch_trips(), [])
+        children, style, last = trips_page.undo_trip_delete(1, self.last)
+        self.assertEqual([t["name"] for t in fetch_trips()], ["Rome"])
+        self.assertEqual(len(fetch_trip_expenses(self.tid)), 1)
+        self.assertIn("Rome", _text(children))
+        self.assertEqual(style["display"], "none")
+        self.assertIsNone(last)
+
+    def test_undo_without_a_pending_deletion_changes_nothing(self):
+        self.assertEqual(trips_page.undo_trip_delete(1, None), (NO_UPDATE,) * 3)
+        self.assertEqual(trips_page.undo_trip_delete(0, self.last), (NO_UPDATE,) * 3)
+        self.assertEqual(fetch_trips(), [])
+
+    def test_only_the_latest_deletion_can_be_undone(self):
+        other = create_trip("Paris")
+        with patch.object(dash, "callback_context", _ctx("confirm-del-trip-btn")):
+            *_, last_other = trips_page.handle_del_trip_confirm(1, None, other)
+        trips_page.undo_trip_delete(1, last_other)
+        self.assertEqual([t["name"] for t in fetch_trips()], ["Paris"])  # Rome stays deleted
+
+    def test_layout_has_the_toast_and_the_store(self):
+        ids = _ids(trips_page.layout)
+        for needed in ("trips-undo-toast", "trips-undo-text", "trips-undo-btn", "trips-last-deleted"):
+            self.assertIn(needed, ids)
+
+    def test_the_delete_dialog_no_longer_says_permanent(self):
+        tid = create_trip("Porto")
+        trig = _pattern_trigger("del-trip-btn", tid)
+        with patch.object(dash, "callback_context", _ctx(triggered=trig)):
+            _, body, _ = trips_page.open_del_trip_modal([1])
+        self.assertNotIn("permanently", _text(body).lower())
+        self.assertIn("undo", _text(body).lower())
 
 
 class TestHandleOpen(unittest.TestCase):
@@ -724,7 +786,9 @@ class TestDeleteExpenseFlow(BaseTripPageTest):
         with patch.object(dash, "callback_context", _ctx(triggered=trig)):
             stored, is_open, body = td.open_del_trip_expense_modal([1])
         self.assertEqual((stored, is_open), (self.eid, True))
-        self.assertIn("Permanently delete", _text(body))
+        self.assertNotIn("ermanent", _text(body))
+        self.assertIn("undo", _text(body).lower())
+        self.assertIn("Cafe", _text(body))
 
     def test_falsy_click_is_ignored(self):
         trig = _pattern_trigger("del-trip-expense", self.eid, value=None)
@@ -735,25 +799,70 @@ class TestDeleteExpenseFlow(BaseTripPageTest):
         with patch.object(dash, "callback_context", _ctx()):
             self.assertEqual(td.open_del_trip_expense_modal([]), (NO_UPDATE,) * 3)
 
-    def test_confirm_deletes_and_rerenders(self):
+    def confirm(self, expense_id=None):
+        expense_id = self.eid if expense_id is None else expense_id
         with patch.object(dash, "callback_context", _ctx("confirm-del-trip-expense-btn")):
-            is_open, content, tid = td.handle_del_trip_expense_confirm(1, None, self.eid, self.search)
+            return td.handle_del_trip_expense_confirm(1, None, expense_id, self.search)
+
+    def test_confirm_hides_the_expense_and_rerenders(self):
+        is_open, content, tid, *_ = self.confirm()
         self.assertFalse(is_open)
         self.assertEqual(fetch_trip_expenses(self.tid), [])
         self.assertEqual(tid, self.tid)
         self.assertIn("No expenses yet", _text(content))
 
+    def test_confirm_shows_the_undo_toast_with_the_expense(self):
+        *_, style, text, last = self.confirm()
+        self.assertEqual(style["display"], "block")
+        self.assertIn("Cafe", text)
+        self.assertIn("€9.00", text)
+        self.assertEqual(last, {"id": self.eid})
+
     def test_cancel_keeps_expense(self):
         with patch.object(dash, "callback_context", _ctx("confirm-del-trip-expense-cancel")):
             result = td.handle_del_trip_expense_confirm(None, 1, self.eid, self.search)
-        self.assertEqual(result, (False, NO_UPDATE, NO_UPDATE))
+        self.assertEqual(result, (False,) + (NO_UPDATE,) * 5)
         self.assertEqual(len(fetch_trip_expenses(self.tid)), 1)
 
     def test_confirm_without_pending_id_keeps_expense(self):
         with patch.object(dash, "callback_context", _ctx("confirm-del-trip-expense-btn")):
             result = td.handle_del_trip_expense_confirm(1, None, None, self.search)
-        self.assertEqual(result, (False, NO_UPDATE, NO_UPDATE))
+        self.assertEqual(result, (False,) + (NO_UPDATE,) * 5)
         self.assertEqual(len(fetch_trip_expenses(self.tid)), 1)
+
+
+class TestUndoTripExpenseDelete(BaseTripPageTest):
+    def setUp(self):
+        super().setUp()
+        self.tid = create_trip("Trip")
+        self.eid = self.add(self.tid, 9.0, "Cafe")
+        self.search = f"?id={self.tid}"
+        with patch.object(dash, "callback_context", _ctx("confirm-del-trip-expense-btn")):
+            *_, self.last = td.handle_del_trip_expense_confirm(1, None, self.eid, self.search)
+
+    def test_undo_restores_the_expense_and_rerenders(self):
+        self.assertEqual(fetch_trip_expenses(self.tid), [])
+        content, tid, style, last = td.undo_trip_expense_delete(1, self.last, self.search)
+        self.assertEqual([e["id"] for e in fetch_trip_expenses(self.tid)], [self.eid])
+        self.assertEqual(tid, self.tid)
+        self.assertIn("Cafe", _text(content))
+        self.assertEqual(style["display"], "none")
+        self.assertIsNone(last)
+
+    def test_undo_without_a_pending_deletion_changes_nothing(self):
+        self.assertEqual(td.undo_trip_expense_delete(1, None, self.search), (NO_UPDATE,) * 4)
+        self.assertEqual(td.undo_trip_expense_delete(0, self.last, self.search), (NO_UPDATE,) * 4)
+        self.assertEqual(fetch_trip_expenses(self.tid), [])
+
+    def test_totals_follow_the_delete_and_the_undo(self):
+        self.assertEqual(fetch_trip(self.tid)["total"], 0.0)
+        td.undo_trip_expense_delete(1, self.last, self.search)
+        self.assertEqual(fetch_trip(self.tid)["total"], 9.0)
+
+    def test_layout_has_the_toast_and_the_store(self):
+        ids = _ids(td.layout())
+        for needed in ("trip-undo-toast", "trip-undo-text", "trip-undo-btn", "trip-last-deleted-expense"):
+            self.assertIn(needed, ids)
 
 
 # ══════════════════════════════════════════════════════════════════════════════

@@ -15,10 +15,22 @@ from expense_tracker_agent.dates import parse_csv_date
 from expense_tracker_agent.tools import CATEGORIES
 from expense_tracker_agent.trip_db import (
     delete_trip_expense, fetch_trip, fetch_trip_expense, fetch_trip_expenses,
-    insert_trip_expense, trip_expense_exists, update_trip_expense,
+    insert_trip_expense, restore_trip_expense, trip_expense_exists, update_trip_expense,
 )
 
 dash.register_page(__name__, path="/trip", name="Trip Detail")
+
+_TOAST_HIDDEN = {"position": "fixed", "bottom": "20px", "right": "20px",
+                 "zIndex": 9999, "display": "none"}
+_TOAST_VISIBLE = {**_TOAST_HIDDEN, "display": "block"}
+
+
+def _expense_label(expense: dict | None, expense_id) -> str:
+    """'Cafe €9.00' (merchant, else description) for dialogs and the undo toast."""
+    if not expense:
+        return f"expense #{expense_id}"
+    name = expense.get("merchant") or expense.get("description") or "expense"
+    return f"{name} €{expense['amount']:.2f}"
 
 _KNOWN_DATE_COLS = ["date", "datum", "day"]
 _KNOWN_COST_COLS = ["cost", "amount", "price", "spent", "kosten", "betrag", "preis"]
@@ -60,6 +72,21 @@ def layout(**kwargs):
         dcc.Store(id="pending-delete-trip-expense-id"),
         dcc.Store(id="editing-trip-expense-id"),
         dcc.Store(id="te-pending-force-data"),
+        dcc.Store(id="trip-last-deleted-expense"),
+        html.Div(
+            id="trip-undo-toast",
+            style=_TOAST_HIDDEN,
+            children=dbc.Alert(
+                [
+                    html.Span(id="trip-undo-text", className="me-3 small"),
+                    dbc.Button("Undo", id="trip-undo-btn", size="sm", n_clicks=0,
+                               style={"backgroundColor": "#e11d48", "borderColor": "#e11d48",
+                                      "color": "#fff"}),
+                ],
+                color="dark",
+                className="d-flex align-items-center mb-0 py-2 shadow",
+            ),
+        ),
         html.Div(id="te-feedback"),
         dcc.Loading(
             html.Div(id="trip-csv-feedback"),
@@ -69,7 +96,7 @@ def layout(**kwargs):
         dbc.Modal([
             dbc.ModalHeader(dbc.ModalTitle("Delete expense?")),
             dbc.ModalBody(html.Div(id="del-trip-expense-modal-body",
-                                   children="This will permanently delete the expense.")),
+                                   children="Delete this expense? You can undo this right after.")),
             dbc.ModalFooter([
                 dbc.Button("Cancel", id="confirm-del-trip-expense-cancel",
                            color="secondary", n_clicks=0),
@@ -541,7 +568,8 @@ def open_del_trip_expense_modal(n_clicks_list):
     for trigger in ctx.triggered:
         if trigger["value"]:
             expense_id = json.loads(trigger["prop_id"].split(".")[0])["index"]
-            body = ["Permanently delete this expense?"]
+            label = _expense_label(fetch_trip_expense(expense_id), expense_id)
+            body = ["Delete ", html.Strong(label), "? You can undo this right after."]
             return expense_id, True, body
     return dash.no_update, dash.no_update, dash.no_update
 
@@ -550,6 +578,9 @@ def open_del_trip_expense_modal(n_clicks_list):
     Output("confirm-delete-trip-expense-modal", "is_open", allow_duplicate=True),
     Output("trip-detail-content", "children", allow_duplicate=True),
     Output("trip-id-store", "data", allow_duplicate=True),
+    Output("trip-undo-toast", "style"),
+    Output("trip-undo-text", "children"),
+    Output("trip-last-deleted-expense", "data"),
     Input("confirm-del-trip-expense-btn", "n_clicks"),
     Input("confirm-del-trip-expense-cancel", "n_clicks"),
     State("pending-delete-trip-expense-id", "data"),
@@ -557,12 +588,33 @@ def open_del_trip_expense_modal(n_clicks_list):
     prevent_initial_call=True,
 )
 def handle_del_trip_expense_confirm(confirm_clicks, cancel_clicks, expense_id, search):
+    """Delete (hide) the expense and offer to undo it; deleting is soft."""
     ctx = dash.callback_context
     if ctx.triggered_id == "confirm-del-trip-expense-btn" and confirm_clicks and expense_id:
+        label = _expense_label(fetch_trip_expense(expense_id), expense_id)
         delete_trip_expense(expense_id)
         content, new_tid = render_trip(search)
-        return False, content, new_tid
-    return False, dash.no_update, dash.no_update
+        return False, content, new_tid, _TOAST_VISIBLE, f"Deleted: {label}", {"id": expense_id}
+    return False, dash.no_update, dash.no_update, dash.no_update, dash.no_update, dash.no_update
+
+
+@callback(
+    Output("trip-detail-content", "children", allow_duplicate=True),
+    Output("trip-id-store", "data", allow_duplicate=True),
+    Output("trip-undo-toast", "style", allow_duplicate=True),
+    Output("trip-last-deleted-expense", "data", allow_duplicate=True),
+    Input("trip-undo-btn", "n_clicks"),
+    State("trip-last-deleted-expense", "data"),
+    State("trip-location", "search"),
+    prevent_initial_call=True,
+)
+def undo_trip_expense_delete(n_clicks, last_deleted, search):
+    """Bring back the most recently deleted expense of this trip."""
+    if not n_clicks or not last_deleted:
+        return (dash.no_update,) * 4
+    restore_trip_expense(last_deleted["id"])
+    content, new_tid = render_trip(search)
+    return content, new_tid, _TOAST_HIDDEN, None
 
 
 @callback(
