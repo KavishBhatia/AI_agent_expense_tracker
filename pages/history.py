@@ -113,6 +113,35 @@ def _days_ago(iso: str) -> str:
         return ""
 
 
+_KIND_OPTIONS = [
+    {"label": "All expenses", "value": "all"},
+    {"label": "Only recurring", "value": "recurring"},
+    {"label": "Hide recurring", "value": "one-off"},
+]
+
+
+def filter_rows(rows: list[dict], category, keyword, kind: str = "all") -> list[dict]:
+    """Rows matching the category, keyword and kind filters, newest first.
+
+    kind: "all", "recurring" (only expenses a recurring item generated) or "one-off"
+    (everything else). Anything unknown is treated as "all".
+    """
+    kw = (keyword or "").strip().lower()
+    matching = []
+    for r in rows:
+        if category and r["category"] != category:
+            continue
+        if kw and not (kw in (r.get("merchant") or "").lower()
+                       or kw in r.get("description", "").lower()):
+            continue
+        is_recurring = r.get("source") == "recurring"
+        if (kind == "recurring" and not is_recurring) or (kind == "one-off" and is_recurring):
+            continue
+        matching.append(r)
+    matching.sort(key=lambda r: r["date"], reverse=True)
+    return matching
+
+
 layout = html.Div([
     dcc.Store(id="history-cat-updated-store"),
     dcc.Store(id="history-expense-updated-store"),
@@ -185,7 +214,11 @@ layout = html.Div([
             dbc.Col([
                 html.Label("Category", className="small text-muted mb-1"),
                 dbc.Select(id="history-filter-cat", options=_CAT_OPTIONS, value="Groceries"),
-            ], md=4),
+            ], md=3),
+            dbc.Col([
+                html.Label("Show", htmlFor="history-filter-kind", className="small text-muted mb-1"),
+                dbc.Select(id="history-filter-kind", options=_KIND_OPTIONS, value="all"),
+            ], md=3),
             dbc.Col([
                 html.Label("Search", className="small text-muted mb-1"),
                 dbc.Input(
@@ -194,7 +227,7 @@ layout = html.Div([
                     type="text",
                     debounce=False,
                 ),
-            ], md=8),
+            ], md=6),
         ], className="mb-3"),
         dbc.Row([
             dbc.Col(html.Div(id="history-results-count", className="text-muted small")),
@@ -278,18 +311,12 @@ def _parse_page_info(page_info: str | None) -> tuple[int, int]:
     Input("history-cat-updated-store", "data"),
     Input("history-expense-updated-store", "data"),
     Input("history-page-num", "data"),
+    Input("history-filter-kind", "value"),
 )
-def update_table(category: str, keyword: str, _deleted, _cat_updated, _expense_updated, page_num):
+def update_table(category: str, keyword: str, _deleted, _cat_updated, _expense_updated, page_num,
+                 kind: str = "all"):
     """Filter and render the transaction table with pagination."""
-    rows = fetch_expenses()
-    kw = (keyword or "").strip().lower()
-    filtered = [
-        r for r in rows
-        if (not category or r["category"] == category)
-        and (not kw or kw in (r.get("merchant") or "").lower()
-             or kw in r.get("description", "").lower())
-    ]
-    filtered.sort(key=lambda r: r["date"], reverse=True)
+    filtered = filter_rows(fetch_expenses(), category, keyword, kind)
 
     total = len(filtered)
     total_pages = max(1, (total + _PAGE_SIZE - 1) // _PAGE_SIZE)
@@ -327,7 +354,11 @@ def update_table(category: str, keyword: str, _deleted, _cat_updated, _expense_u
                         )
                     ),
                     html.Td(f"€{r['amount']:.2f}", className="fw-semibold text-end"),
-                    html.Td(r["description"], className="text-muted small"),
+                    html.Td([
+                        r["description"],
+                        *([dbc.Badge("recurring", color="info", className="ms-2")]
+                          if r.get("source") == "recurring" else []),
+                    ], className="text-muted small"),
                     html.Td([
                         dbc.Button("✎", id={"type": "edit-expense", "index": r["id"]},
                                    size="sm", color="link", title="Edit expense",
@@ -371,9 +402,10 @@ def go_next(n_clicks, page_info):
     Output("history-page-num", "data", allow_duplicate=True),
     Input("history-filter-cat", "value"),
     Input("history-search", "value"),
+    Input("history-filter-kind", "value"),
     prevent_initial_call=True,
 )
-def reset_page_on_filter_change(_cat, _kw):
+def reset_page_on_filter_change(_cat, _kw, _kind=None):
     return 1
 
 
@@ -546,22 +578,15 @@ def save_edit_expense(save_clicks, cancel_clicks, expense_id,
     Input("history-export-btn", "n_clicks"),
     State("history-filter-cat", "value"),
     State("history-search", "value"),
+    State("history-filter-kind", "value"),
     prevent_initial_call=True,
 )
-def export_csv(n_clicks, category, keyword):
+def export_csv(n_clicks, category, keyword, kind="all"):
     """Download all rows matching the current filters as a CSV file."""
     import csv
     import io
 
-    rows = fetch_expenses()
-    kw = (keyword or "").strip().lower()
-    filtered = [
-        r for r in rows
-        if (not category or r["category"] == category)
-        and (not kw or kw in (r.get("merchant") or "").lower()
-             or kw in r.get("description", "").lower())
-    ]
-    filtered.sort(key=lambda r: r["date"], reverse=True)
+    filtered = filter_rows(fetch_expenses(), category, keyword, kind)
 
     buf = io.StringIO(newline="")
     fields = ["date", "merchant", "category", "amount", "description"]

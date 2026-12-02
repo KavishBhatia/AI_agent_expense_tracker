@@ -20,6 +20,7 @@
 - [x] Daily backup to Google Drive and local
 - [x] Recurring expenses: page, automatic catch-up generation, monthly cost summary
 - [x] Dashboard hides recurring expenses by default with an "Include recurring expenses" switch (budgets always count them)
+- [x] History marks recurring expenses with a badge and has a Show filter (all / only recurring / hide recurring), also applied to the CSV export
 - [x] Merchant normalisation and recognised merchants (Action, Tedi, Woolworth, Amazon, Rossmann, Kaufland)
 - [x] Refresh `specs/` and `README.md` to match the current app
 

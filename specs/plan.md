@@ -25,7 +25,7 @@ assets/custom.css
 pages/
 ├── dashboard.py               # KPI cards, charts, day drill-down, budget progress; "Include recurring" switch (off by default)
 ├── add_expense.py             # chat UI over agent_bridge, date picker
-├── history.py                 # search, per-category averages, edit, delete + undo
+├── history.py                 # search, per-category averages, edit, delete + undo, recurring badge and filter
 ├── import_csv.py              # CSV upload, column auto-detect, preview
 ├── scan_receipt.py            # receipt scan -> editable table -> save
 ├── budgets.py                 # monthly budget sliders per category
