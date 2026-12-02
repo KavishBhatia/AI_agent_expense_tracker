@@ -17,34 +17,38 @@ _TEAL = "#0f766e"
 _CARD_STYLE = {"borderTop": f"3px solid {_TEAL}", "borderRadius": "8px"}
 
 
-def _last_local_backup() -> tuple[str, str]:
-    """Return (date_str, filename) of the most recent local expenses backup, or ('Never', '')."""
+def _latest_backup(prefix: str) -> tuple[str, str]:
+    """(date_str, filename) of the newest local backup named '<prefix>_YYYY-MM-DD.db'.
+
+    Only dated names count, so a stray file such as 'expenses_manual.db' (which sorts after
+    every dated name) can never hide the real latest backup. If no file has a valid date, the
+    last file by name is shown by its stem; with no files at all the result is ('Never', '').
+    """
     if not _BACKUP_DIR.exists():
         return "Never", ""
-    files = sorted(_BACKUP_DIR.glob("expenses_*.db"), reverse=True)
+    files = sorted(_BACKUP_DIR.glob(f"{prefix}_*.db"))
     if not files:
         return "Never", ""
-    latest = files[0]
-    try:
-        d = datetime.strptime(latest.stem.replace("expenses_", ""), "%Y-%m-%d")
-        return d.strftime("%d %b %Y"), latest.name
-    except ValueError:
-        return latest.stem, latest.name
+    dated = []
+    for f in files:
+        try:
+            dated.append((datetime.strptime(f.stem[len(prefix) + 1:], "%Y-%m-%d"), f))
+        except ValueError:
+            continue
+    if dated:
+        day, latest = max(dated, key=lambda pair: pair[0])
+        return day.strftime("%d %b %Y"), latest.name
+    return files[-1].stem, files[-1].name
+
+
+def _last_local_backup() -> tuple[str, str]:
+    """Return (date_str, filename) of the most recent local expenses backup, or ('Never', '')."""
+    return _latest_backup("expenses")
 
 
 def _last_local_trips_backup() -> tuple[str, str]:
     """Return (date_str, filename) of the most recent local trips backup, or ('Never', '')."""
-    if not _BACKUP_DIR.exists():
-        return "Never", ""
-    files = sorted(_BACKUP_DIR.glob("trips_*.db"), reverse=True)
-    if not files:
-        return "Never", ""
-    latest = files[0]
-    try:
-        d = datetime.strptime(latest.stem.replace("trips_", ""), "%Y-%m-%d")
-        return d.strftime("%d %b %Y"), latest.name
-    except ValueError:
-        return latest.stem, latest.name
+    return _latest_backup("trips")
 
 
 def _last_gdrive_backup() -> str:

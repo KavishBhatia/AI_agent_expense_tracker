@@ -7,6 +7,7 @@ import dash_bootstrap_components as dbc
 import pandas as pd
 from dash import Input, Output, State, callback, dash_table, dcc, html
 
+from expense_tracker_agent.csv_io import parse_amount, read_csv_bytes
 from expense_tracker_agent.dates import parse_csv_date
 from expense_tracker_agent.tools import import_csv_row
 
@@ -72,10 +73,11 @@ def _detect_columns(columns: list[str]) -> dict:
 def show_preview(contents, filename):
     if contents is None:
         return dash.no_update
-    _, b64 = contents.split(",", 1)
-    decoded = base64.b64decode(b64).decode("utf-8")
     try:
-        df = pd.read_csv(io.StringIO(decoded), dtype=str)
+        _, b64 = contents.split(",", 1)
+        # decodes UTF-8 / Windows-1252 / Latin-1 and detects the delimiter, so a German
+        # Excel export (cp1252, semicolons) previews instead of crashing
+        df = read_csv_bytes(base64.b64decode(b64, validate=True), dtype=str)
     except Exception as e:
         return dbc.Alert(f"Could not parse CSV: {e}", color="danger")
 
@@ -156,7 +158,7 @@ def run_import(n_clicks, json_data, date_col, cost_col, merchant_col):
             normalized_date = parse_csv_date(raw_date)
             result = import_csv_row(
                 date=normalized_date,
-                amount=float(str(row[cost_col]).replace(",", ".")),
+                amount=parse_amount(row[cost_col]),
                 merchant=merchant,
                 category=categories[idx],
             )
@@ -166,7 +168,7 @@ def run_import(n_clicks, json_data, date_col, cost_col, merchant_col):
                 imported += 1
         except Exception as exc:
             failed_rows.append({
-                "row": i + 1,
+                "row": i + 2,  # line number in the file: the header is line 1
                 date_col: row.get(date_col, "?"),
                 cost_col: row.get(cost_col, "?"),
                 **({"merchant": row.get(merchant_col, "?")} if merchant_col else {}),

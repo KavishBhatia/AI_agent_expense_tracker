@@ -609,6 +609,22 @@ class TestImportCsv(BaseTripPageTest):
         self.run_import("date,price,name\n13/05/2026,€12.30,Shop\n")
         self.assertEqual(fetch_trip_expenses(self.tid)[0]["amount"], 12.3)
 
+    def test_amounts_with_thousands_separators_are_imported_not_skipped(self):
+        fb, *_ = self.run_import(
+            'date,amount,name\n13/05/2026,"1,234.50",Hotel\n14/05/2026,"1.234,50",Flight\n'
+            '15/05/2026,"1 234,50",Villa\n')
+        self.assertEqual([r["amount"] for r in fetch_trip_expenses(self.tid)], [1234.5] * 3)
+        self.assertNotIn("skipped", _text(fb))
+
+    def test_windows_1252_file_with_euro_sign(self):
+        self.run_import("date;kosten;laden\n13/05/2026;12,50 €;Café\n", encoding="cp1252")
+        row = fetch_trip_expenses(self.tid)[0]
+        self.assertEqual((row["amount"], row["merchant"]), (12.5, "Café"))
+
+    def test_utf8_bom_file(self):
+        self.run_import("\ufeffdate,amount,name\n13/05/2026,5,Shop\n")
+        self.assertEqual(len(fetch_trip_expenses(self.tid)), 1)
+
     def test_cost_column_prefix_fallback(self):
         self.run_import("date,Cost for 2,name\n13/05/2026,40,Dinner\n")
         self.assertEqual(fetch_trip_expenses(self.tid)[0]["amount"], 40.0)

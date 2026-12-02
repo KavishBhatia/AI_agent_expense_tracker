@@ -926,6 +926,20 @@ class TestLastLocalBackup(BaseBackupTest):
         self._touch("expenses_manual.db")
         self.assertEqual(backup._last_local_backup(), ("expenses_manual", "expenses_manual.db"))
 
+    def test_a_stray_file_never_hides_the_newest_dated_backup(self):
+        # "expenses_manual.db" sorts after every "expenses_2026-..." name in a reverse sort
+        self._touch("expenses_manual.db", "expenses_2026-06-01.db", "expenses_2026-07-15.db",
+                    "expenses_old_copy.db", "expenses_2026-07-15_copy.db")
+        self.assertEqual(backup._last_local_backup(), ("15 Jul 2026", "expenses_2026-07-15.db"))
+
+    def test_newest_is_chosen_by_date_across_years(self):
+        self._touch("expenses_2025-12-31.db", "expenses_2026-01-02.db", "expenses_2024-12-31.db")
+        self.assertEqual(backup._last_local_backup(), ("02 Jan 2026", "expenses_2026-01-02.db"))
+
+    def test_invalid_calendar_dates_are_not_dated_backups(self):
+        self._touch("expenses_2026-13-45.db", "expenses_2026-03-01.db")
+        self.assertEqual(backup._last_local_backup(), ("01 Mar 2026", "expenses_2026-03-01.db"))
+
 
 class TestLastLocalTripsBackup(BaseBackupTest):
     def test_missing_directory(self):
@@ -942,6 +956,10 @@ class TestLastLocalTripsBackup(BaseBackupTest):
     def test_unparseable_name_falls_back_to_stem(self):
         self._touch("trips_manual.db")
         self.assertEqual(backup._last_local_trips_backup(), ("trips_manual", "trips_manual.db"))
+
+    def test_a_stray_file_never_hides_the_newest_dated_backup(self):
+        self._touch("trips_manual.db", "trips_2026-06-01.db", "trips_2026-07-15.db")
+        self.assertEqual(backup._last_local_trips_backup(), ("15 Jul 2026", "trips_2026-07-15.db"))
 
 
 class TestLastGdriveBackup(BaseBackupTest):

@@ -176,6 +176,35 @@ class TestShowPreview(unittest.TestCase):
         self.assertEqual(len(stored), 2)
         self.assertEqual(stored[0]["Cost"], "9.49")  # dtype=str keeps the raw text
 
+    def test_latin1_semicolon_file_from_german_excel_is_previewed_not_crashed(self):
+        # used to raise UnicodeDecodeError (the utf-8 decode sat outside the try)
+        text = "Datum;Kosten;Laden\n10.06.2026;9,49;Müller\n11.06.2026;3,20;Café\n"
+        out = import_page.show_preview(_csv_upload(text, "cp1252"), "excel.csv")
+        self.assertNotEqual(type(out).__name__, "Alert")
+        table = next(c for c in _walk(out) if isinstance(c, dash_table.DataTable))
+        self.assertEqual([row["Laden"] for row in table.data], ["Müller", "Café"])
+        self.assertEqual(_find(out, "col-date").value, "Datum")
+        self.assertEqual(_find(out, "col-cost").value, "Kosten")
+        self.assertEqual(_find(out, "col-merchant").value, "Laden")
+
+    def test_euro_sign_in_a_windows_1252_file_survives(self):
+        out = import_page.show_preview(_csv_upload("date;cost;shop\n10/06/2026;5,00 €;Aldi\n", "cp1252"), "x.csv")
+        table = next(c for c in _walk(out) if isinstance(c, dash_table.DataTable))
+        self.assertEqual(table.data[0]["cost"], "5,00 €")
+
+    def test_utf8_bom_does_not_break_column_detection(self):
+        out = import_page.show_preview(_csv_upload("\ufeffDate,Cost,Shop\n10/06/2026,5,Aldi\n", "utf-8"), "x.csv")
+        self.assertEqual(_find(out, "col-date").value, "Date")
+
+    def test_semicolon_file_in_utf8(self):
+        out = import_page.show_preview(_csv_upload("date;cost;shop\n10/06/2026;5,5;Aldi\n"), "x.csv")
+        self.assertEqual([o["value"] for o in _find(out, "col-date").options], ["date", "cost", "shop"])
+
+    def test_invalid_upload_content_shows_a_danger_alert(self):
+        out = import_page.show_preview("data:text/csv;base64,@@@not-base64@@@", "x.csv")
+        self.assertEqual(type(out).__name__, "Alert")
+        self.assertEqual(out.color, "danger")
+
     def test_empty_file_shows_a_danger_alert(self):
         out = import_page.show_preview(_csv_upload(""), "empty.csv")
         self.assertEqual(type(out).__name__, "Alert")
@@ -278,6 +307,29 @@ class TestRunImport(BaseDbTest):
         self.assertIn("abc", text)
         failed = [a for a in _alerts(out) if a.color == "danger"]
         self.assertEqual(len(failed), 1)
+
+    def test_failed_rows_are_numbered_by_their_line_in_the_file(self):
+        # the header is line 1, so the first data row is line 2 (it used to say "row 1")
+        rows = [
+            {"Date": "bad", "Cost": "1", "Shop": "Aldi"},          # line 2
+            {"Date": "10/06/2026", "Cost": "2", "Shop": "Lidl"},   # line 3 (ok)
+            {"Date": "11/06/2026", "Cost": "abc", "Shop": "Rewe"}, # line 4
+        ]
+        out, _ = self._run(rows, categories=["Groceries"] * 3)
+        failed_table = next(c for c in _walk(out) if type(c).__name__ == "Table")
+        first_cells = [_text(tr.children[0]) for tr in failed_table.children[1].children]
+        self.assertEqual(first_cells, ["2", "4"])
+
+    def test_amounts_with_thousands_separators_are_imported(self):
+        rows = [
+            {"Date": "10/06/2026", "Cost": "1,234.50", "Shop": "Mediamarkt"},
+            {"Date": "11/06/2026", "Cost": "1.234,50", "Shop": "Saturn"},
+            {"Date": "12/06/2026", "Cost": "€ 12,5", "Shop": "Kiosk"},
+            {"Date": "13/06/2026", "Cost": "1 234,50", "Shop": "Obi"},
+        ]
+        out, _ = self._run(rows, categories=["Electronics"] * 4)
+        self.assertEqual(sorted(r["amount"] for r in fetch_expenses()), [12.5, 1234.5, 1234.5, 1234.5])
+        self.assertNotIn("failed", _text(out))
 
     def test_category_stays_aligned_with_row_when_an_earlier_row_fails(self):
         rows = [
