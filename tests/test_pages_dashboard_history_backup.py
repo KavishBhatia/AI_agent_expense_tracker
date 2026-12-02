@@ -344,10 +344,196 @@ class TestShowDayDetail(BaseDbTest):
         self.assertIsInstance(result, dbc.Alert)
         self.assertIn("No transactions found for garbage.", _text(result))
 
-    def test_one_transaction_wording(self):
+    def test_one_transaction_uses_the_singular(self):
         insert_expense(4.0, "Groceries", "solo", date="2026-06-03")
         text = _text(dashboard.show_day_detail(self._click("03/06/2026")))
-        self.assertIn("1 transactions · €4.00 total", text)  # current wording (no singular form)
+        self.assertIn("1 transaction · €4.00 total", text)
+        self.assertNotIn("1 transactions", text)
+
+    def test_several_transactions_use_the_plural(self):
+        insert_expense(4.0, "Groceries", "a", date="2026-06-03")
+        insert_expense(6.0, "Groceries", "b", date="2026-06-03")
+        self.assertIn("2 transactions · €10.00 total",
+                      _text(dashboard.show_day_detail(self._click("03/06/2026"))))
+
+    def test_day_view_has_no_date_column(self):
+        insert_expense(4.0, "Groceries", "solo", date="2026-06-03")
+        card = dashboard.show_day_detail(self._click("03/06/2026"))
+        self.assertEqual(_header_cells(card), ["Store", "Category", "Amount", "Description"])
+
+
+def _footer_label_colspan(card):
+    """colSpan of the 'Total' label cell in the table footer of a drill-down card."""
+    found = []
+
+    def walk(node):
+        if isinstance(node, (list, tuple)):
+            for n in node:
+                walk(n)
+            return
+        if type(node).__name__ == "Tfoot":
+            row = node.children[0] if isinstance(node.children, (list, tuple)) else node.children
+            found.append(row.children[0].colSpan)
+            return
+        if getattr(node, "children", None) is not None:
+            walk(node.children)
+
+    walk(card)
+    return found[0]
+
+
+def _header_cells(card) -> list:
+    """Text of the table header cells of a drill-down card."""
+    found = []
+
+    def walk(node):
+        if isinstance(node, (list, tuple)):
+            for n in node:
+                walk(n)
+            return
+        if type(node).__name__ == "Thead":
+            row = node.children[0] if isinstance(node.children, (list, tuple)) else node.children
+            found.extend(_text(th) for th in row.children)
+            return
+        if getattr(node, "children", None) is not None:
+            walk(node.children)
+
+    walk(card)
+    return found
+
+
+class TestShowMonthDetail(BaseDbTest):
+    """Clicking a point of the monthly trend line (label MM/YYYY) must show the whole month."""
+
+    @staticmethod
+    def _click(x):
+        return {"points": [{"x": x}]}
+
+    def _text(self, label):
+        return _text(dashboard.show_day_detail(self._click(label)))
+
+    def test_lists_the_whole_month_not_just_the_first_day(self):
+        insert_expense(1.0, "Groceries", "first of june", date="2026-06-01")
+        insert_expense(2.0, "Groceries", "mid june", date="2026-06-15")
+        insert_expense(4.0, "Groceries", "last of june", date="2026-06-30")
+        insert_expense(99.0, "Groceries", "end of may", date="2026-05-31")
+        insert_expense(98.0, "Groceries", "start of july", date="2026-07-01")
+        text = self._text("06/2026")
+        self.assertIn("first of june", text)
+        self.assertIn("mid june", text)
+        self.assertIn("last of june", text)
+        self.assertNotIn("end of may", text)
+        self.assertNotIn("start of july", text)
+
+    def test_title_and_totals_cover_the_month(self):
+        insert_expense(10.0, "Groceries", "a", date="2026-06-02")
+        insert_expense(20.0, "Groceries", "b", date="2026-06-20")
+        insert_expense(30.0, "Groceries", "c", date="2026-06-20")
+        text = self._text("06/2026")
+        self.assertIn("Breakdown for June 2026", text)
+        self.assertIn("3 transactions · €60.00 total", text)
+
+    def test_rows_show_their_date_and_are_oldest_first(self):
+        insert_expense(1.0, "Groceries", "later", date="2026-06-20")
+        insert_expense(1.0, "Groceries", "earlier", date="2026-06-02")
+        card = dashboard.show_day_detail(self._click("06/2026"))
+        self.assertEqual(_header_cells(card), ["Date", "Store", "Category", "Amount", "Description"])
+        text = _text(card)
+        self.assertIn("02/06/2026", text)
+        self.assertIn("20/06/2026", text)
+        self.assertLess(text.index("earlier"), text.index("later"))
+
+    def test_footer_total_label_spans_the_extra_date_column(self):
+        insert_expense(4.0, "Groceries", "solo", date="2026-06-10")
+        self.assertEqual(_footer_label_colspan(dashboard.show_day_detail(self._click("06/2026"))), 3)
+        self.assertEqual(_footer_label_colspan(dashboard.show_day_detail(self._click("10/06/2026"))), 2)
+
+    def test_single_transaction_month_uses_the_singular(self):
+        insert_expense(4.0, "Groceries", "solo", date="2026-06-10")
+        self.assertIn("1 transaction · €4.00 total", self._text("06/2026"))
+
+    def test_december_includes_the_31st_but_not_january(self):
+        insert_expense(1.0, "Groceries", "new years eve", date="2026-12-31")
+        insert_expense(2.0, "Groceries", "new year", date="2027-01-01")
+        text = self._text("12/2026")
+        self.assertIn("new years eve", text)
+        self.assertNotIn("new year ", text + " ")
+        self.assertIn("Breakdown for December 2026", text)
+
+    def test_leap_february_includes_the_29th(self):
+        insert_expense(1.0, "Groceries", "leap day", date="2028-02-29")
+        insert_expense(2.0, "Groceries", "first of march", date="2028-03-01")
+        text = self._text("02/2028")
+        self.assertIn("leap day", text)
+        self.assertNotIn("first of march", text)
+
+    def test_non_leap_february_ends_on_the_28th(self):
+        insert_expense(1.0, "Groceries", "feb 28", date="2027-02-28")
+        insert_expense(2.0, "Groceries", "mar 1", date="2027-03-01")
+        text = self._text("02/2027")
+        self.assertIn("feb 28", text)
+        self.assertNotIn("mar 1", text)
+
+    def test_other_years_are_not_mixed_in(self):
+        insert_expense(1.0, "Groceries", "june 2026", date="2026-06-10")
+        insert_expense(2.0, "Groceries", "june 2025", date="2025-06-10")
+        text = self._text("06/2026")
+        self.assertIn("june 2026", text)
+        self.assertNotIn("june 2025", text)
+
+    def test_deleted_expenses_are_not_listed(self):
+        eid = insert_expense(1.0, "Groceries", "gone", date="2026-06-10")
+        insert_expense(2.0, "Groceries", "kept", date="2026-06-11")
+        delete_expense(eid)
+        text = self._text("06/2026")
+        self.assertIn("kept", text)
+        self.assertNotIn("gone", text)
+
+    def test_empty_month_shows_info_alert_with_the_month_name(self):
+        result = dashboard.show_day_detail(self._click("06/2026"))
+        self.assertIsInstance(result, dbc.Alert)
+        self.assertEqual(result.color, "info")
+        self.assertIn("No transactions found for June 2026.", _text(result))
+
+    def test_invalid_months_fall_back_to_the_raw_label_alert(self):
+        for label in ("13/2026", "00/2026", "6/2026x", "2026/06"):
+            result = dashboard.show_day_detail(self._click(label))
+            self.assertIsInstance(result, dbc.Alert, label)
+            self.assertIn(f"No transactions found for {label}.", _text(result))
+
+    def test_impossible_day_falls_back_to_the_raw_label_alert(self):
+        result = dashboard.show_day_detail(self._click("31/02/2026"))
+        self.assertIsInstance(result, dbc.Alert)
+        self.assertIn("No transactions found for 31/02/2026.", _text(result))
+
+
+class TestChartLabelsAreClickable(BaseDbTest):
+    """Every label the trend chart can produce must be understood by the click handler."""
+
+    def _labels(self, start, end):
+        from expense_tracker_agent import charts
+        fig = charts.fig_monthly_trend(start, end)
+        return list(fig.data[0].x)
+
+    def test_monthly_line_labels_open_a_month_breakdown(self):
+        for d in ("2026-04-03", "2026-05-20", "2026-06-11"):
+            insert_expense(5.0, "Groceries", f"item {d}", date=d)
+        labels = self._labels("2026-04-01", "2026-06-30")  # > 45 days: monthly line
+        self.assertEqual(labels, ["04/2026", "05/2026", "06/2026"])
+        for label in labels:
+            result = dashboard.show_day_detail({"points": [{"x": label}]})
+            self.assertNotIsInstance(result, dbc.Alert, label)
+            self.assertIn("1 transaction · €5.00 total", _text(result), label)
+
+    def test_daily_bar_labels_open_a_day_breakdown(self):
+        for d in ("2026-06-02", "2026-06-11"):
+            insert_expense(5.0, "Groceries", f"item {d}", date=d)
+        labels = self._labels("2026-06-01", "2026-06-14")  # <= 45 days: daily bars
+        self.assertEqual(labels, ["02/06/2026", "11/06/2026"])
+        for label in labels:
+            result = dashboard.show_day_detail({"points": [{"x": label}]})
+            self.assertNotIsInstance(result, dbc.Alert, label)
+            self.assertIn("1 transaction · €5.00 total", _text(result), label)
 
 
 class TestOpenDelExpenseModal(BaseDbTest):

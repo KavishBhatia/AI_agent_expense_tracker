@@ -44,9 +44,10 @@
 - [x] Recompute the agent's "today" per request (`_instruction_provider` in `agent.py`)
 
 ### Bugs found by the new tests (not yet fixed)
-- [ ] Dashboard monthly view: clicking a month point (`MM/YYYY`) shows only the 1st of that month (`show_day_detail` in `pages/dashboard.py`)
+- [x] Dashboard monthly view: clicking a month point (`MM/YYYY`) showed only the 1st of that month; it now lists the whole month, with a Date column (`show_day_detail` / `_parse_chart_label` in `pages/dashboard.py`)
 - [x] After an agent error, Add Expense reported the wrong expense as saved (date-sorted list); now picks the newest by id (`pages/add_expense.py`)
 - [ ] Main CSV import crashes on non-UTF-8 files (e.g. Latin-1 from German Excel): the decode is outside the `try` (`pages/import_csv.py`)
 - [ ] Backup page can show a stray file such as `expenses_manual.db` as the latest backup (reverse filename sort)
 - [x] The chat fallback matched keywords as substrings ("business lunch" became Commute); replaced by whole-word `offline_rules.infer_category`
-- [ ] Minor: "1 transactions" wording on the dashboard drill-down; failed CSV rows are numbered off by one; trip CSV amounts with thousands separators are silently skipped
+- [x] "1 transactions" wording on the dashboard drill-down (now "1 transaction")
+- [ ] Minor: failed CSV rows are numbered off by one; trip CSV amounts with thousands separators are silently skipped

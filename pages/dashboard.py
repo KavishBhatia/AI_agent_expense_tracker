@@ -1,4 +1,6 @@
 # pages/dashboard.py
+import calendar
+import re
 from datetime import date, timedelta
 
 import dash
@@ -237,27 +239,54 @@ def toggle_budget_collapse(_n_clicks, is_open):
     return new_open, label
 
 
+_DAY_LABEL = re.compile(r"^(\d{1,2})/(\d{1,2})/(\d{4})$")   # DD/MM/YYYY (daily bars)
+_MONTH_LABEL = re.compile(r"^(\d{2})/(\d{4})$")              # MM/YYYY (monthly line)
+
+
+def _parse_chart_label(raw) -> tuple[str, str, str, bool] | None:
+    """Turn a trend-chart x label into (start_iso, end_iso, title, is_month), or None.
+
+    Understands exactly the two labels charts.fig_monthly_trend produces:
+    DD/MM/YYYY for one day and MM/YYYY for a whole month.
+    """
+    text = str(raw).strip()
+    try:
+        m = _DAY_LABEL.match(text)
+        if m:
+            day = date(int(m[3]), int(m[2]), int(m[1]))
+            return day.isoformat(), day.isoformat(), _fmt(day.isoformat()), False
+        m = _MONTH_LABEL.match(text)
+        if m:
+            month, year = int(m[1]), int(m[2])
+            last_day = calendar.monthrange(year, month)[1]  # raises for month 0 or 13
+            return (date(year, month, 1).isoformat(), date(year, month, last_day).isoformat(),
+                    f"{calendar.month_name[month]} {year}", True)
+    except ValueError:  # impossible date or month, e.g. 31/02/2026 or 13/2026
+        return None
+    return None
+
+
 @callback(
     Output("day-drilldown", "children"),
     Input("chart-trend", "clickData"),
     prevent_initial_call=True,
 )
 def show_day_detail(click_data):
+    """Breakdown for a clicked trend point: one day (daily bars) or a whole month (monthly line)."""
     if not click_data:
         return dash.no_update
-    raw = click_data["points"][0]["x"]          # DD/MM/YYYY from chart
-    try:
-        import pandas as _pd
-        db_date = _pd.to_datetime(raw, dayfirst=True).strftime("%Y-%m-%d")
-    except Exception:
-        db_date = raw
-    display_date = _fmt(db_date)
-    rows = fetch_expenses(start_date=db_date, end_date=db_date)
+    raw = click_data["points"][0]["x"]
+    parsed = _parse_chart_label(raw)
+    if parsed is None:
+        return dbc.Alert(f"No transactions found for {raw}.", color="info", dismissable=True)
+    start, end, title, is_month = parsed
+    rows = fetch_expenses(start_date=start, end_date=end)
     if not rows:
-        return dbc.Alert(f"No transactions found for {display_date}.", color="info", dismissable=True)
+        return dbc.Alert(f"No transactions found for {title}.", color="info", dismissable=True)
     total = sum(r["amount"] for r in rows)
     table_rows = [
         html.Tr([
+            *([html.Td(_fmt(r["date"]), className="text-muted small")] if is_month else []),
             html.Td(r.get("merchant") or "—"),
             html.Td(html.Span(r["category"], className="small", style={"backgroundColor": "#14b8a6", "color": "#fff", "borderRadius": "4px", "padding": "2px 7px"})),
             html.Td(f"€{r['amount']:.2f}", className="fw-semibold text-end"),
@@ -265,21 +294,23 @@ def show_day_detail(click_data):
         ])
         for r in rows
     ]
+    noun = "transaction" if len(rows) == 1 else "transactions"
     return dbc.Card(dbc.CardBody([
         html.Div([
-            html.Span(f"Breakdown for {display_date}", className="fw-semibold"),
-            html.Span(f"  {len(rows)} transactions · €{total:.2f} total",
+            html.Span(f"Breakdown for {title}", className="fw-semibold"),
+            html.Span(f"  {len(rows)} {noun} · €{total:.2f} total",
                       className="text-muted small ms-2"),
         ], className="mb-2"),
         dbc.Table(
             [
                 html.Thead(html.Tr([
+                    *([html.Th("Date")] if is_month else []),
                     html.Th("Store"), html.Th("Category"),
                     html.Th("Amount", className="text-end"), html.Th("Description"),
                 ])),
                 html.Tbody(table_rows),
                 html.Tfoot(html.Tr([
-                    html.Th("Total", colSpan=2, className="text-muted"),
+                    html.Th("Total", colSpan=3 if is_month else 2, className="text-muted"),
                     html.Th(f"€{total:.2f}", className="text-end"),
                     html.Th(""),
                 ])),
