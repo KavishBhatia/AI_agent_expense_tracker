@@ -170,7 +170,10 @@ def fetch_trip_expense(expense_id: int, include_deleted: bool = False) -> dict |
     sql = """SELECT id, trip_id, amount, merchant, category, description, date
              FROM trip_expenses WHERE id = ?"""
     if not include_deleted:
-        sql += " AND deleted = 0"
+        sql += (
+            " AND deleted = 0"
+            " AND trip_id IN (SELECT id FROM trips WHERE deleted = 0)"
+        )
     with _conn() as con:
         con.row_factory = sqlite3.Row
         row = con.execute(sql, (expense_id,)).fetchone()
