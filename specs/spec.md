@@ -41,9 +41,16 @@ A local, single-user expense tracker with two ways in: a conversational Gemini a
 ### R8 — Backup
 - `scripts/backup_db.py` backs up both databases locally and to Google Drive (OAuth); a macOS schedule can be installed or removed with the scripts in `scripts/`.
 
+### R9 — Chat fallback when Gemini is unavailable
+- If the Gemini agent call fails, the chat still saves the expense, trying in order: the backup AI (Groq open models, only if `GROQ_API_KEY` is set), then built-in offline rules (`offline_rules.py`).
+- Both extract store, purpose (description), amount, date and category. Category comes from what was bought first, then from the store; keywords match whole words only.
+- Only the user's chat text and today's date are sent to Groq, never stored expenses. If the backup AI fails, the chat reply says why (e.g. HTTP 429 rate limit) before using the offline rules.
+- Offline duplicates (same date + merchant + amount) are not saved. Sub-items and queries stay Gemini-only.
+- Saved rows get `source` = `chat_backup_ai` or `chat_offline`. History shows a notice with a **Re-check with Gemini** button that re-categorises only those rows (strict mode: nothing changes if Gemini still fails) and sets `source` to `ai_chat`. Editing a flagged expense by hand sets `source` to `chat_reviewed`, so a re-check never overwrites it.
+
 ## Constraints
 - Local-only, single-user, personal scale (hundreds to low thousands of rows).
-- Python >=3.11, managed with `uv`; `GOOGLE_API_KEY` is required for the agent, categoriser fallback and receipt scan.
+- Python >=3.11, managed with `uv`; `GOOGLE_API_KEY` is required for the agent, categoriser fallback and receipt scan; `GROQ_API_KEY` is optional (backup AI). `.env` is loaded by `app.py`.
 
 ## Out of Scope
 - Multi-user accounts, cloud-hosted storage, mobile apps, bank-feed integration.

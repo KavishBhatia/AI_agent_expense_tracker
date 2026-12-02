@@ -4,6 +4,9 @@ from pathlib import Path
 import dash
 import dash_bootstrap_components as dbc
 from dash import Input, Output, State, callback, dcc, html
+from dotenv import load_dotenv
+
+load_dotenv()  # GOOGLE_API_KEY / GROQ_API_KEY from .env; never overrides real environment variables
 
 from expense_tracker_agent.db import init_db, migrate_from_csv
 from expense_tracker_agent.trip_db import init_trip_db

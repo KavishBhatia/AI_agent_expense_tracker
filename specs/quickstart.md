@@ -4,10 +4,10 @@
 
 ```bash
 uv sync --dev
-cp .env.example .env        # then set GOOGLE_API_KEY in .env
+cp .env.example .env        # then set GOOGLE_API_KEY (and optionally GROQ_API_KEY) in .env
 ```
 
-A free key is available at https://aistudio.google.com/.
+A free Gemini key is available at https://aistudio.google.com/. `GROQ_API_KEY` (https://console.groq.com/keys) is optional: it enables the backup AI used when Gemini is unavailable; without it the app uses built-in offline rules.
 
 ## Run the app
 
