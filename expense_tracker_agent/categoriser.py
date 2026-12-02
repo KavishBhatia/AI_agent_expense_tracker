@@ -75,7 +75,7 @@ def merchant_rule_names() -> list[str]:
     return list(_MERCHANT_RULES)
 
 
-def classify_expenses(items: list[dict], strict: bool = False) -> list[str]:
+def classify_expenses(items: list[dict], strict: bool = False, use_rules: bool = True) -> list[str]:
     """
     Classify a list of expenses using merchant rules first, then Gemini for the rest.
 
@@ -83,6 +83,8 @@ def classify_expenses(items: list[dict], strict: bool = False) -> list[str]:
     Returns: list of category strings (same length/order).
     Falls back to "Miscellaneous" on any Gemini error, unless strict=True, in which
     case ClassificationError is raised so callers never overwrite good data with a guess.
+    With use_rules=False the merchant rules are skipped and every item goes to Gemini, for
+    callers that have a real description (a store rule says where, not what was bought).
     """
     if not items:
         return []
@@ -91,7 +93,7 @@ def classify_expenses(items: list[dict], strict: bool = False) -> list[str]:
     results: list[str | None] = [None] * len(items)
     ai_indices: list[int] = []
     for i, item in enumerate(items):
-        rule = _rule_match(item.get("merchant") or "")
+        rule = _rule_match(item.get("merchant") or "") if use_rules else None
         if rule:
             results[i] = rule
         else:

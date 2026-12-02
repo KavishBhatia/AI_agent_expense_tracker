@@ -6,7 +6,7 @@ import tempfile
 import unittest
 from pathlib import Path
 from types import SimpleNamespace
-from unittest.mock import patch
+from unittest.mock import MagicMock, patch
 
 import dash
 
@@ -148,6 +148,7 @@ class TestRecheck(RecheckCase):
         self.assertEqual(args[0], [{"description": "pink dress", "merchant": "Aldi"},
                                    {"description": "beer", "merchant": ""}])
         self.assertTrue(kwargs.get("strict"))
+        self.assertIs(kwargs.get("use_rules"), False)  # Gemini decides, not a store rule
         self.assertEqual(fetch_expense(other)["source"], "manual")
 
     def test_gemini_still_down_changes_nothing_and_says_so(self):
@@ -156,7 +157,37 @@ class TestRecheck(RecheckCase):
         row = fetch_expense(eid)
         self.assertEqual((row["category"], row["source"]), ("Clothing & Fashion", "chat_offline"))
         self.assertEqual(alert.color, "warning")
-        self.assertIn("still unavailable", _text(alert))
+        self.assertIn("Could not re-check with Gemini", _text(alert))
+        self.assertIn("Nothing was changed", _text(alert))
+        self.assertNotIn("still unavailable", _text(alert))  # Gemini may have answered, just badly
+        self.assertEqual(store, NO_UPDATE)
+
+    def test_a_store_rule_does_not_override_what_was_bought(self):
+        """End to end: 'pink dress' at Aldi was Clothing offline; the Aldi rule must not turn
+        it into Groceries. Gemini's answer for the description decides."""
+        eid = self.flagged("pink dress", "Aldi", category="Clothing & Fashion")
+        genai_mock = MagicMock()
+        genai_mock.Client.return_value.models.generate_content.return_value = MagicMock(
+            text=json.dumps(["Clothing & Fashion"]))
+        with patch("expense_tracker_agent.categoriser.genai", genai_mock):
+            alert, _ = history.recheck_offline_expenses(1)
+        row = fetch_expense(eid)
+        self.assertEqual((row["category"], row["source"]), ("Clothing & Fashion", SOURCE_AI_RECHECKED))
+        genai_mock.Client.return_value.models.generate_content.assert_called_once()
+        self.assertEqual(alert.color, "success")
+
+    def test_unknown_category_from_gemini_changes_nothing(self):
+        """End to end through the real classifier: a reply with an invented category is rejected."""
+        eid = self.flagged("pink dress", "Aldi", category="Clothing & Fashion")
+        genai_mock = MagicMock()
+        genai_mock.Client.return_value.models.generate_content.return_value = MagicMock(
+            text=json.dumps(["Spaceships"]))
+        with patch("expense_tracker_agent.categoriser.genai", genai_mock):
+            alert, store = history.recheck_offline_expenses(1)
+        row = fetch_expense(eid)
+        self.assertEqual((row["category"], row["source"]), ("Clothing & Fashion", "chat_offline"))
+        self.assertEqual(alert.color, "warning")
+        self.assertIn("Could not re-check with Gemini", _text(alert))
         self.assertEqual(store, NO_UPDATE)
 
     def test_other_rows_are_never_touched(self):
