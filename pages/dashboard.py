@@ -100,6 +100,20 @@ layout = html.Div([
             ),
             width="auto",
         ),
+        dbc.Col(
+            dbc.Switch(
+                id="dash-include-recurring",
+                label="Include recurring expenses",
+                value=False,
+            ),
+            width="auto", className="d-flex align-items-center",
+        ),
+        dbc.Col(
+            html.Small("Rent, subscriptions and other recurring costs are hidden so everyday "
+                       "spending stays readable. Budgets always count them.",
+                       className="text-muted"),
+            className="d-flex align-items-center",
+        ),
     ], className="mb-4"),
 
     # Link to History page
@@ -160,6 +174,15 @@ layout = html.Div([
 ])
 
 
+def _safe_chart(fn, *args, **kwargs):
+    """Build a figure; a failing chart becomes an error figure instead of breaking the page."""
+    try:
+        return fn(*args, **kwargs)
+    except Exception as exc:
+        import plotly.graph_objects as go
+        return go.Figure().add_annotation(text=f"Chart error: {exc}", showarrow=False)
+
+
 @callback(
     Output("kpi-cards", "children"),
     Output("chart-trend", "figure"),
@@ -171,10 +194,12 @@ layout = html.Div([
     Output("chart-groceries-trend", "figure"),
     Input("period-select", "value"),
     Input("expense-deleted-store", "data"),
+    Input("dash-include-recurring", "value"),
 )
-def update_dashboard(period: str, _deleted):
+def update_dashboard(period: str, _deleted, include_recurring=False):
+    include = bool(include_recurring)
     start, end = _date_range(period)
-    stats = charts.kpi_stats(start, end)
+    stats = charts.kpi_stats(start, end, include_recurring=include)
 
     _card_style = {"borderTop": "3px solid #14b8a6", "borderRadius": "8px"}
     kpi_cards = [
@@ -192,22 +217,18 @@ def update_dashboard(period: str, _deleted):
         ]), style=_card_style), md=4),
     ]
 
-    def _safe(fn, *args):
-        try:
-            return fn(*args)
-        except Exception as exc:
-            import plotly.graph_objects as go
-            return go.Figure().add_annotation(text=f"Chart error: {exc}", showarrow=False)
+    def _chart(fn):
+        return _safe_chart(fn, start, end, include_recurring=include)
 
     return (
         kpi_cards,
-        _safe(charts.fig_monthly_trend, start, end),
-        _safe(charts.fig_category_donut, start, end),
-        _safe(charts.fig_weekly_bar, start, end),
-        _safe(charts.fig_top_merchants, start, end),
-        _safe(charts.fig_sub_expense_breakdown, start, end),
-        _safe(charts.fig_heatmap, start, end),
-        _safe(charts.fig_weekly_groceries_trend, start, end),
+        _chart(charts.fig_monthly_trend),
+        _chart(charts.fig_category_donut),
+        _chart(charts.fig_weekly_bar),
+        _chart(charts.fig_top_merchants),
+        _chart(charts.fig_sub_expense_breakdown),
+        _chart(charts.fig_heatmap),
+        _chart(charts.fig_weekly_groceries_trend),
     )
 
 
@@ -269,10 +290,13 @@ def _parse_chart_label(raw) -> tuple[str, str, str, bool] | None:
 @callback(
     Output("day-drilldown", "children"),
     Input("chart-trend", "clickData"),
+    State("dash-include-recurring", "value"),
     prevent_initial_call=True,
 )
-def show_day_detail(click_data):
-    """Breakdown for a clicked trend point: one day (daily bars) or a whole month (monthly line)."""
+def show_day_detail(click_data, include_recurring=False):
+    """Breakdown for a clicked trend point: one day (daily bars) or a whole month (monthly line).
+
+    Follows the dashboard's "Include recurring" switch so the list matches the bar clicked."""
     if not click_data:
         return dash.no_update
     raw = click_data["points"][0]["x"]
@@ -280,9 +304,13 @@ def show_day_detail(click_data):
     if parsed is None:
         return dbc.Alert(f"No transactions found for {raw}.", color="info", dismissable=True)
     start, end, title, is_month = parsed
-    rows = fetch_expenses(start_date=start, end_date=end)
+    include = bool(include_recurring)
+    rows = fetch_expenses(start_date=start, end_date=end, include_recurring=include)
     if not rows:
-        return dbc.Alert(f"No transactions found for {title}.", color="info", dismissable=True)
+        message = f"No transactions found for {title}."
+        if not include and fetch_expenses(start_date=start, end_date=end):
+            message += " Recurring expenses are hidden; turn on 'Include recurring expenses' to see them."
+        return dbc.Alert(message, color="info", dismissable=True)
     total = sum(r["amount"] for r in rows)
     table_rows = [
         html.Tr([
