@@ -149,6 +149,20 @@ class TestSoftDeleteTrip(TripCase):
         delete_trip(self.trip)
         self.assertEqual(fetch_trip_expenses(self.trip), [])
 
+    def test_a_single_expense_of_a_deleted_trip_is_hidden_unless_asked_for(self):
+        delete_trip(self.trip)
+        self.assertIsNone(fetch_trip_expense(self.a))
+        self.assertEqual(fetch_trip_expense(self.a, include_deleted=True)["merchant"], "Cafe")
+        restore_trip(self.trip)
+        self.assertEqual(fetch_trip_expense(self.a)["merchant"], "Cafe")
+
+    def test_an_expense_of_a_deleted_trip_does_not_block_a_duplicate(self):
+        self.assertTrue(trip_expense_exists(self.trip, "2026-05-01", "Cafe", 10.0))
+        delete_trip(self.trip)
+        self.assertFalse(trip_expense_exists(self.trip, "2026-05-01", "Cafe", 10.0))
+        restore_trip(self.trip)
+        self.assertTrue(trip_expense_exists(self.trip, "2026-05-01", "Cafe", 10.0))
+
 
 class TestMigration(unittest.TestCase):
     def test_legacy_database_gets_the_deleted_columns_and_keeps_its_data(self):
