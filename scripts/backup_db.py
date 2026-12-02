@@ -25,6 +25,7 @@ Google Drive setup (one-time):
 
 import argparse
 import logging
+import os
 import shutil
 import sys
 from datetime import datetime, timedelta
@@ -33,8 +34,20 @@ from pathlib import Path
 # ── Paths ─────────────────────────────────────────────────────────────────────
 
 PROJECT_ROOT = Path(__file__).parents[1]
-DB_PATH = PROJECT_ROOT / "expenses.db"
-TRIPS_DB_PATH = PROJECT_ROOT / "trips.db"
+
+
+def _db_path(env_var: str, filename: str) -> Path:
+    """Same rule as expense_tracker_agent.paths: env override, else the project folder."""
+    override = os.environ.get(env_var, "").strip()
+    return Path(override).expanduser().resolve() if override else PROJECT_ROOT / filename
+
+
+from dotenv import load_dotenv
+
+load_dotenv(PROJECT_ROOT / ".env", override=False)
+
+DB_PATH = _db_path("EXPENSE_DB_PATH", "expenses.db")
+TRIPS_DB_PATH = _db_path("TRIPS_DB_PATH", "trips.db")
 
 BACKUP_DIR = Path.home() / "Library" / "Application Support" / "ExpenseTracker" / "backups"
 LOG_FILE = Path.home() / "Library" / "Logs" / "expense_tracker_backup.log"

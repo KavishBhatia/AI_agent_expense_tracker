@@ -42,7 +42,9 @@ expense_tracker_agent/
 ├── charts.py                  # KPI stats and Plotly figure builders
 ├── db.py                      # expenses.db access, migrations, merchant normalisation
 ├── recurring.py               # recurring schedule math, catch-up generation, monthly cost summary
+├── paths.py                   # database locations: project folder, EXPENSE_DB_PATH / TRIPS_DB_PATH overrides
 ├── dates.py                   # parse_csv_date: ISO read year-first, other formats day-first
+├── csv_io.py                  # CSV decoding (UTF-8/cp1252/Latin-1), delimiter sniffing, parse_amount
 ├── offline_rules.py           # no-network parser + infer_category (whole-word keywords)
 ├── backup_llm.py              # Groq extraction (httpx) when Gemini is down; returns a reason on failure, never raises
 ├── fallback.py                # save_offline: backup AI -> offline rules -> duplicate check -> save + flag
@@ -53,14 +55,14 @@ scripts/
 tests/                         # test_db, test_tools, test_trip_db, test_receipt_scanner,
                                # test_agent, test_agent_bridge, test_history, test_charts,
                                # test_fallback_parser, test_categoriser, test_dates, test_offline_rules,
-                               # test_backup_llm, test_fallback, test_db_sources, test_history_recheck,
+                               # test_backup_llm, test_fallback, test_db_sources, test_history_recheck, test_csv_io,
                                # test_recurring, test_pages_recurring
 docs/superpowers/{specs,plans}/ # design docs for v2, history page, categoriser, trips
 ```
 
 ## Data Model
 
-Both databases are SQLite files in the working directory (`expenses.db`, `trips.db`; both gitignored).
+Both databases are SQLite files in the project folder (`expenses.db`, `trips.db`; both gitignored), or wherever `EXPENSE_DB_PATH` / `TRIPS_DB_PATH` point.
 
 **`expenses.db`**
 - `expenses`: id, amount, merchant, category, description, date, timestamp, source (default `manual`; also `ai_chat`, `csv_import`, `receipt_scan`, and `chat_offline` / `chat_backup_ai` for expenses saved without Gemini, then `ai_chat` or `chat_reviewed` once re-checked or hand-edited), deleted (soft delete)
@@ -99,5 +101,4 @@ Both databases are SQLite files in the working directory (`expenses.db`, `trips.
 - `specs/` and `README.md` were refreshed on 2026-11-23 to match the current app; keep them in sync when features change (see `tasks.md`)
 
 **Design inconsistencies**
-- DB paths are relative to the working directory, so running from elsewhere creates new DBs
-- Migrations run on every start with no schema version table
+- Migrations run on every start with no schema version table (deliberate for now: they are idempotent, cheap and self-healing; see `research.md`)

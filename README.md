@@ -8,7 +8,7 @@ A personal expense tracker with a conversational AI agent and a web dashboard. L
 |------|-------------|
 | **Dashboard** | KPI cards, daily/monthly trend, category donut, top merchants, heatmap. Click any bar to drill down into that day's transactions. Recurring expenses (rent, subscriptions…) are hidden by default so everyday spending stays readable; an "Include recurring expenses" switch shows them. |
 | **Add Expense** | Chat with a Gemini-powered agent — "€9.49 at Edeka on 10/06" just works. Pick a date from the date picker or leave it blank for today. If Gemini is unavailable, a backup AI (Groq open models, optional) or built-in offline rules still understand the store, purpose, category and date; see [When Gemini is unavailable](#when-gemini-is-unavailable). |
-| **Import CSV** | Upload a CSV, auto-detect date/cost/merchant columns (DD/MM/YYYY aware), preview before committing, get per-row error detail on failures. |
+| **Import CSV** | Upload a CSV (UTF-8 or a German Excel export, comma or semicolon separated), auto-detect date/cost/merchant columns (DD/MM/YYYY aware, amounts like 1.234,50), preview before committing, get per-row error detail on failures. |
 | **Scan Receipt** | Upload a receipt photo — Gemini Vision extracts the merchant, total, and individual line items into an editable table before saving. |
 | **History** | Search expenses by keyword, see per-category averages, edit entries, and delete with confirmation and undo. A notice offers to re-check expenses that were saved while Gemini was down. Expenses added by a recurring item carry a "recurring" badge, and a "Show" filter lists all, only recurring, or hides recurring. |
 | **Trips** | Track expenses per trip in a separate database: add manually or import CSV, edit, and get duplicate detection plus a daily chart. Deleting a trip or a single trip expense shows an **Undo** toast, like the main expenses. |
@@ -59,7 +59,7 @@ Expenses saved this way are flagged (`source` = `chat_backup_ai` / `chat_offline
 uv run python app.py
 ```
 
-Open [http://localhost:8050](http://localhost:8050). The SQLite database is created automatically on first launch.
+Open [http://localhost:8050](http://localhost:8050). The SQLite databases (`expenses.db`, `trips.db`) are created automatically on first launch **in the project folder**, no matter which directory you start the app from. To keep them elsewhere, set `EXPENSE_DB_PATH` and/or `TRIPS_DB_PATH` (in `.env` or the environment); the backup script honours the same variables.
 
 ## Project structure
 
@@ -117,6 +117,8 @@ AI_agent_expense_tracker/
 ```
 
 ## Running tests
+
+The test suite uses temporary databases, so running it never touches your real `expenses.db` / `trips.db`.
 
 ```bash
 uv run pytest tests/ -v

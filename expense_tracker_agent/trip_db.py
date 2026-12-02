@@ -4,7 +4,9 @@ from contextlib import contextmanager
 from datetime import datetime
 from pathlib import Path
 
-TRIP_DB_PATH = Path("trips.db")
+from expense_tracker_agent.paths import resolve_db_path
+
+TRIP_DB_PATH = resolve_db_path("TRIPS_DB_PATH", "trips.db")
 
 
 @contextmanager

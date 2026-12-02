@@ -21,11 +21,13 @@ _FAKE_HOME = tempfile.mkdtemp(prefix="backup_test_home_")
 atexit.register(shutil.rmtree, _FAKE_HOME, ignore_errors=True)
 
 
-def _load_backup_module():
+def _load_backup_module(extra_env=None, remove_env=()):
     path = Path(__file__).parents[1] / "scripts" / "backup_db.py"
     spec = importlib.util.spec_from_file_location("backup_db_under_test", path)
     module = importlib.util.module_from_spec(spec)
-    with patch.dict(os.environ, {"HOME": _FAKE_HOME}):
+    with patch.dict(os.environ, {"HOME": _FAKE_HOME, **(extra_env or {})}):
+        for name in remove_env:
+            os.environ.pop(name, None)
         spec.loader.exec_module(module)
     return module
 
@@ -69,6 +71,33 @@ class TestModuleImportIsSideEffectSafe(unittest.TestCase):
         self.assertTrue(str(backup.LOG_FILE).startswith(_FAKE_HOME))
         self.assertTrue(str(backup.BACKUP_DIR).startswith(_FAKE_HOME))
         self.assertTrue(str(backup.CONFIG_DIR).startswith(_FAKE_HOME))
+
+
+class TestDatabasePathResolution(unittest.TestCase):
+    ROOT = Path(__file__).resolve().parents[1]
+
+    def test_default_is_the_project_folder_not_the_working_directory(self):
+        module = _load_backup_module(remove_env=("EXPENSE_DB_PATH", "TRIPS_DB_PATH"))
+        self.assertEqual(module.DB_PATH, self.ROOT / "expenses.db")
+        self.assertEqual(module.TRIPS_DB_PATH, self.ROOT / "trips.db")
+
+    def test_env_overrides_are_honoured_like_in_the_app(self):
+        module = _load_backup_module({"EXPENSE_DB_PATH": "/tmp/custom/e.db",
+                                      "TRIPS_DB_PATH": "~/trips/t.db"})
+        self.assertEqual(module.DB_PATH, Path("/tmp/custom/e.db").resolve())
+        # the module is loaded with HOME pointing at a fake home, so "~" expands there
+        self.assertEqual(module.TRIPS_DB_PATH, (Path(_FAKE_HOME) / "trips" / "t.db").resolve())
+
+    def test_blank_override_is_ignored(self):
+        module = _load_backup_module({"EXPENSE_DB_PATH": "  ", "TRIPS_DB_PATH": ""})
+        self.assertEqual(module.DB_PATH, self.ROOT / "expenses.db")
+
+    def test_script_and_app_agree(self):
+        from expense_tracker_agent.paths import resolve_db_path
+        env = {"EXPENSE_DB_PATH": "/tmp/agree/e.db", "TRIPS_DB_PATH": "/tmp/agree/t.db"}
+        module = _load_backup_module(env)
+        self.assertEqual(module.DB_PATH, resolve_db_path("EXPENSE_DB_PATH", "expenses.db", env))
+        self.assertEqual(module.TRIPS_DB_PATH, resolve_db_path("TRIPS_DB_PATH", "trips.db", env))
 
 
 class TestLocalBackup(BackupTestCase):

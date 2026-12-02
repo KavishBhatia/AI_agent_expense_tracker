@@ -42,16 +42,16 @@
 
 ### Design cleanups
 - [x] Soft delete with an Undo toast for trip expenses and whole trips (like the main expenses)
-- [ ] Resolve DB paths relative to the project root instead of the working directory
-- [ ] Add a schema version table instead of running all migrations on every start
+- [x] DB paths are anchored to the project root (with `EXPENSE_DB_PATH` / `TRIPS_DB_PATH` overrides) and the test suite uses temporary databases
+- [x] Schema version table: decided to skip for now (idempotent migrations are cheap and self-heal data on every start; revisit if they become slow or risky)
 - [x] Recompute the agent's "today" per request (`_instruction_provider` in `agent.py`)
 
 ### Bugs found by the new tests (not yet fixed)
 - [x] Dashboard monthly view: clicking a month point (`MM/YYYY`) showed only the 1st of that month; it now lists the whole month, with a Date column (`show_day_detail` / `_parse_chart_label` in `pages/dashboard.py`)
 - [x] After an agent error, Add Expense reported the wrong expense as saved (date-sorted list); now picks the newest by id (`pages/add_expense.py`)
-- [ ] Main CSV import crashes on non-UTF-8 files (e.g. Latin-1 from German Excel): the decode is outside the `try` (`pages/import_csv.py`)
-- [ ] Backup page can show a stray file such as `expenses_manual.db` as the latest backup (reverse filename sort)
+- [x] Main CSV import crashed on non-UTF-8 files (e.g. Latin-1 from German Excel); both importers now share `csv_io.read_csv_bytes` (UTF-8/BOM, Windows-1252, Latin-1, delimiter detection)
+- [x] Backup page could show a stray file such as `expenses_manual.db` as the latest backup; only dated names count now
 - [x] The chat fallback matched keywords as substrings ("business lunch" became Commute); replaced by whole-word `offline_rules.infer_category`
 - [x] "1 transactions" wording on the dashboard drill-down (now "1 transaction")
 - [x] Weekly groceries trend chart showed "Chart error: SVD did not converge" with only one week of grocery data; the trend line is now drawn only from two weekly points (PR #46)
-- [ ] Minor: failed CSV rows are numbered off by one; trip CSV amounts with thousands separators are silently skipped
+- [x] Failed CSV rows are numbered by their line in the file; amounts with thousands separators (`1,234.50`, `1.234,50`) are parsed by both importers (`csv_io.parse_amount`)

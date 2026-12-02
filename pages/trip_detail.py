@@ -1,6 +1,5 @@
 # pages/trip_detail.py
 import base64
-import io
 from datetime import date as _date
 
 import dash
@@ -11,6 +10,7 @@ import plotly.graph_objects as go
 from dash import ALL, Input, Output, State, callback, dcc, html
 
 from expense_tracker_agent.categoriser import classify_expenses
+from expense_tracker_agent.csv_io import parse_amount, read_csv_bytes
 from expense_tracker_agent.dates import parse_csv_date
 from expense_tracker_agent.tools import CATEGORIES
 from expense_tracker_agent.trip_db import (
@@ -465,23 +465,11 @@ def import_csv(contents, filename, trip_id, search):
     if not trip_id:
         return dbc.Alert("Trip ID missing — try refreshing the page.", color="danger"), dash.no_update, dash.no_update
 
-    _, content_string = contents.split(",", 1)
-    decoded = base64.b64decode(content_string)
     try:
-        decoded_text = decoded.decode("utf-8")
-    except UnicodeDecodeError:
-        try:
-            decoded_text = decoded.decode("latin-1")
-        except Exception as exc:
-            return dbc.Alert(f"Could not parse CSV: {exc}", color="danger"), dash.no_update, dash.no_update
-
-    try:
-        df = pd.read_csv(io.StringIO(decoded_text), sep=None, engine="python")
-    except Exception:
-        try:
-            df = pd.read_csv(io.StringIO(decoded_text))
-        except Exception as exc:
-            return dbc.Alert(f"Could not parse CSV: {exc}", color="danger"), dash.no_update, dash.no_update
+        _, content_string = contents.split(",", 1)
+        df = read_csv_bytes(base64.b64decode(content_string))
+    except Exception as exc:
+        return dbc.Alert(f"Could not parse CSV: {exc}", color="danger"), dash.no_update, dash.no_update
 
     print(f"[trip import] columns in '{filename}': {list(df.columns)}")
 
@@ -512,11 +500,8 @@ def import_csv(contents, filename, trip_id, search):
     skipped = 0
     for _, row in df.iterrows():
         try:
-            raw_amount = str(row[cost_col]).replace(",", ".").strip()
-            # strip any currency symbols
-            raw_amount = "".join(c for c in raw_amount if c.isdigit() or c in ".+-")
-            amount = float(raw_amount)
-            if pd.isna(amount) or amount == 0:
+            amount = parse_amount(row[cost_col])  # handles 1,234.50 / 1.234,50 / currency symbols
+            if amount == 0:
                 skipped += 1
                 continue
             merchant = str(row[name_col]).strip() if name_col else None

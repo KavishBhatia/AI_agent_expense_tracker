@@ -15,7 +15,7 @@ A free Gemini key is available at https://aistudio.google.com/. `GROQ_API_KEY` (
 uv run python app.py
 ```
 
-Open http://localhost:8050. `expenses.db` and `trips.db` are created on first launch. Stop the foreground server with Ctrl+C. On macOS, double-click `expense_start.command` to start the app in the background and `expense_stop.command` to stop it (both use `.expense_tracker.pid` in the project root). The stop script also closes the Terminal windows used to start and stop the app (Terminal.app only); the first time, macOS may ask to let Terminal control Terminal, so allow it.
+Open http://localhost:8050. `expenses.db` and `trips.db` are created on first launch in the project folder (set `EXPENSE_DB_PATH` / `TRIPS_DB_PATH` to move them). Stop the foreground server with Ctrl+C. On macOS, double-click `expense_start.command` to start the app in the background and `expense_stop.command` to stop it (both use `.expense_tracker.pid` in the project root). The stop script also closes the Terminal windows used to start and stop the app (Terminal.app only); the first time, macOS may ask to let Terminal control Terminal, so allow it.
 
 ## Pages
 
