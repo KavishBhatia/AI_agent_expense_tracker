@@ -23,6 +23,14 @@
 
 ## Remaining
 
+### Gemini unavailable (chat)
+- [x] Offline rules parse store, purpose, amount, date and category (`offline_rules.py`)
+- [x] Optional Groq (open models) backup extraction over HTTPS, with a visible failure reason (`backup_llm.py`)
+- [x] Orchestrated save with duplicate check and `source` flag (`fallback.py`)
+- [x] History notice and **Re-check with Gemini** (strict mode; hand-edited rows are never overwritten)
+- [x] `app.py` loads `.env`; `httpx` and `python-dotenv` declared in `pyproject.toml`
+- [ ] Same fallback for CSV import categorisation and receipt scanning (out of scope for now)
+
 ### Test coverage
 - [x] Tests for `categoriser.py` (rule match, Gemini fallback, chunking) in `tests/test_categoriser.py`
 - [x] Tests for `scripts/backup_db.py` in `tests/test_backup_script.py`
@@ -37,8 +45,8 @@
 
 ### Bugs found by the new tests (not yet fixed)
 - [ ] Dashboard monthly view: clicking a month point (`MM/YYYY`) shows only the 1st of that month (`show_day_detail` in `pages/dashboard.py`)
-- [ ] After an agent error, Add Expense can report the wrong expense as saved, because `fetch_expenses()` is sorted by date (`pages/add_expense.py`)
+- [x] After an agent error, Add Expense reported the wrong expense as saved (date-sorted list); now picks the newest by id (`pages/add_expense.py`)
 - [ ] Main CSV import crashes on non-UTF-8 files (e.g. Latin-1 from German Excel): the decode is outside the `try` (`pages/import_csv.py`)
 - [ ] Backup page can show a stray file such as `expenses_manual.db` as the latest backup (reverse filename sort)
-- [ ] `_infer_category` fallback matches substrings ("business lunch" becomes Commute, "barcelona trip" becomes Alcohol)
+- [x] The chat fallback matched keywords as substrings ("business lunch" became Commute); replaced by whole-word `offline_rules.infer_category`
 - [ ] Minor: "1 transactions" wording on the dashboard drill-down; failed CSV rows are numbered off by one; trip CSV amounts with thousands separators are silently skipped

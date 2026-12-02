@@ -382,9 +382,11 @@ dependencies = [
     { name = "google-api-python-client" },
     { name = "google-auth-oauthlib" },
     { name = "google-generativeai" },
+    { name = "httpx" },
     { name = "pandas" },
     { name = "plotly" },
     { name = "pydantic" },
+    { name = "python-dotenv" },
 ]
 
 [package.dev-dependencies]
@@ -400,9 +402,11 @@ requires-dist = [
     { name = "google-api-python-client", specifier = ">=2.100" },
     { name = "google-auth-oauthlib", specifier = ">=1.0" },
     { name = "google-generativeai" },
+    { name = "httpx", specifier = ">=0.27" },
     { name = "pandas", specifier = ">=2.0" },
     { name = "plotly", specifier = ">=5.18" },
     { name = "pydantic" },
+    { name = "python-dotenv", specifier = ">=1.0" },
 ]
 
 [package.metadata.requires-dev]

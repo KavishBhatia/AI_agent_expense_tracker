@@ -23,6 +23,14 @@ Current decisions behind the app. The original CSV-era research (stdlib `csv` pe
 
 **Decision**: Rely on Gemini via the system prompt, with no NLP library. Today's date is injected into the instruction on every request (an ADK `InstructionProvider`, `_instruction_provider` in `agent.py`), so relative dates stay correct in a long-running process.
 
+### Fallback when Gemini is unavailable
+
+**Decision**: Chain Gemini agent -> Groq extraction (optional) -> offline rules, for the chat only.
+
+**Rationale**: Extraction only (one JSON call, then we save it ourselves) is small, testable and cheap; running the whole tool-calling agent on another provider would need an extra dependency (LiteLLM) and much more surface. Groq (open-weight models, default `openai/gpt-oss-20b`, configurable with `GROQ_MODEL`) is called over its OpenAI-style HTTPS API with `httpx` (no SDK); an earlier attempt with Mistral was dropped because the free account had a 0 requests-per-minute chat limit. Failures come back as a short, safe reason (HTTP status, timeout, unusable reply) that the chat shows, so it is clear why the offline rules were used. Offline rules mean the app works with no key and no network. Saved rows are flagged by `source` so Gemini can re-check them later, in strict mode so a second failure can never overwrite good data with *Miscellaneous*.
+
+**Trade-offs**: Offline duplicates are blocked rather than confirmable; the backup model's reply is validated (amount > 0, known category, plausible date); the rules cannot understand unusual phrasing and then use *Miscellaneous*.
+
 ## 4. Merchant normalisation
 
 **Decision**: `normalize_merchant` in `db.py` maps variants to canonical names. Startup migrations fix historical rows, including rows where the agent stored "[Store] for [item]" as the description.

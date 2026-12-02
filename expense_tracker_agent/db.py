@@ -27,6 +27,18 @@ _MERCHANT_CANONICAL: dict[str, str] = {
 }
 
 
+# `expenses.source` values for expenses saved while Gemini was unavailable.
+OFFLINE_SOURCES = ("chat_offline", "chat_backup_ai")
+# Set once such an expense has been re-checked by Gemini, or edited by the user.
+SOURCE_AI_RECHECKED = "ai_chat"
+SOURCE_REVIEWED = "chat_reviewed"
+
+
+def known_merchant_names() -> list[str]:
+    """Lower-case names of merchants with a canonical spelling."""
+    return list(_MERCHANT_CANONICAL)
+
+
 def normalize_merchant(name: str | None) -> str | None:
     if name is None:
         return None
@@ -235,6 +247,38 @@ def delete_expense(expense_id: int) -> None:
 def restore_expense(expense_id: int) -> None:
     with _conn() as conn:
         conn.execute("UPDATE expenses SET deleted = 0 WHERE id = ?", (expense_id,))
+
+
+def fetch_expenses_by_source(sources) -> list[dict]:
+    """Non-deleted expenses whose `source` is one of `sources`, oldest first."""
+    sources = tuple(sources)
+    if not sources:
+        return []
+    placeholders = ", ".join("?" for _ in sources)
+    with _conn() as conn:
+        rows = conn.execute(
+            f"SELECT * FROM expenses WHERE deleted = 0 AND source IN ({placeholders}) "
+            "ORDER BY date ASC, id ASC",
+            sources,
+        ).fetchall()
+    return [dict(r) for r in rows]
+
+
+def count_expenses_by_source(sources) -> int:
+    sources = tuple(sources)
+    if not sources:
+        return 0
+    placeholders = ", ".join("?" for _ in sources)
+    with _conn() as conn:
+        return conn.execute(
+            f"SELECT COUNT(*) FROM expenses WHERE deleted = 0 AND source IN ({placeholders})",
+            sources,
+        ).fetchone()[0]
+
+
+def update_expense_source(expense_id: int, source: str) -> None:
+    with _conn() as conn:
+        conn.execute("UPDATE expenses SET source = ? WHERE id = ?", (source, expense_id))
 
 
 def update_expense_category(expense_id: int, category: str) -> None:

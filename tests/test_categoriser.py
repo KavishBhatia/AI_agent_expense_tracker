@@ -5,8 +5,11 @@ from unittest.mock import MagicMock, patch
 
 from expense_tracker_agent.categoriser import (
     _CHUNK_SIZE,
+    ClassificationError,
     _rule_match,
     classify_expenses,
+    merchant_rule_names,
+    rule_category,
 )
 
 
@@ -210,6 +213,72 @@ class TestClassifyExpensesChunking(unittest.TestCase):
         with patch("expense_tracker_agent.categoriser.genai", genai_mock):
             classify_expenses(items)
         genai_mock.Client.assert_called_once()
+
+
+class TestStrictMode(unittest.TestCase):
+    """strict=True must raise instead of silently returning Miscellaneous."""
+
+    def _strict(self, items, genai_mock):
+        with patch("expense_tracker_agent.categoriser.genai", genai_mock):
+            return classify_expenses(items, strict=True)
+
+    def test_returns_real_categories_on_success(self):
+        genai_mock, _ = _mock_genai(json.dumps(["Gifts"]))
+        self.assertEqual(self._strict([_item("a", "X")], genai_mock), ["Gifts"])
+
+    def test_gemini_exception_raises(self):
+        genai_mock, _ = _mock_genai(RuntimeError("API down"))
+        with self.assertRaises(ClassificationError):
+            self._strict([_item("a", "X")], genai_mock)
+
+    def test_invalid_json_raises(self):
+        genai_mock, _ = _mock_genai("nope")
+        with self.assertRaises(ClassificationError):
+            self._strict([_item("a", "X")], genai_mock)
+
+    def test_wrong_length_raises(self):
+        genai_mock, _ = _mock_genai(json.dumps(["Gifts"]))
+        with self.assertRaises(ClassificationError):
+            self._strict([_item("a", "X"), _item("b", "Y")], genai_mock)
+
+    def test_client_creation_failure_raises(self):
+        genai_mock = MagicMock()
+        genai_mock.Client.side_effect = ValueError("no API key")
+        with self.assertRaises(ClassificationError):
+            self._strict([_item("a", "X")], genai_mock)
+
+    def test_one_failing_chunk_raises_for_the_whole_call(self):
+        items = [_item(f"i{i}", f"S{i}") for i in range(_CHUNK_SIZE + 1)]
+        genai_mock, _ = _mock_genai(json.dumps(["Gifts"] * _CHUNK_SIZE), RuntimeError("boom"))
+        with self.assertRaises(ClassificationError):
+            self._strict(items, genai_mock)
+
+    def test_rule_matched_items_never_need_gemini_so_never_raise(self):
+        with patch("expense_tracker_agent.categoriser.genai") as genai_mock:
+            result = classify_expenses([_item("milk", "Edeka")], strict=True)
+        self.assertEqual(result, ["Groceries"])
+        genai_mock.Client.assert_not_called()
+
+    def test_unknown_category_in_a_valid_reply_is_still_miscellaneous(self):
+        genai_mock, _ = _mock_genai(json.dumps(["Spaceships"]))
+        self.assertEqual(self._strict([_item("a", "X")], genai_mock), ["Miscellaneous"])
+
+    def test_default_is_still_non_strict(self):
+        genai_mock, _ = _mock_genai(RuntimeError("API down"))
+        with patch("expense_tracker_agent.categoriser.genai", genai_mock):
+            self.assertEqual(classify_expenses([_item("a", "X")]), ["Miscellaneous"])
+
+
+class TestPublicRuleHelpers(unittest.TestCase):
+    def test_rule_category_wraps_rule_match(self):
+        self.assertEqual(rule_category("Edeka Berlin"), "Groceries")
+        self.assertIsNone(rule_category("Unknown Shop"))
+
+    def test_merchant_rule_names_lists_every_rule(self):
+        names = merchant_rule_names()
+        self.assertIn("edeka", names)
+        self.assertIn("deutsche bahn", names)
+        self.assertTrue(all(n == n.lower() for n in names))
 
 
 if __name__ == "__main__":

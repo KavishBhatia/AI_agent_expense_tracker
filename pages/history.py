@@ -1,5 +1,5 @@
 # pages/history.py
-from datetime import date, timedelta
+from datetime import date, datetime, timedelta
 
 import json
 import re
@@ -8,7 +8,19 @@ import dash
 import dash_bootstrap_components as dbc
 from dash import ALL, Input, Output, State, callback, dcc, html
 
-from expense_tracker_agent.db import fetch_expense, fetch_expenses, update_expense, update_expense_category
+from expense_tracker_agent.categoriser import ClassificationError, classify_expenses
+from expense_tracker_agent.db import (
+    OFFLINE_SOURCES,
+    SOURCE_AI_RECHECKED,
+    SOURCE_REVIEWED,
+    count_expenses_by_source,
+    fetch_expense,
+    fetch_expenses,
+    fetch_expenses_by_source,
+    update_expense,
+    update_expense_category,
+    update_expense_source,
+)
 from expense_tracker_agent.tools import CATEGORIES
 
 dash.register_page(__name__, path="/history", name="History")
@@ -106,6 +118,7 @@ layout = html.Div([
     dcc.Store(id="history-expense-updated-store"),
     dcc.Store(id="history-page-num", data=1),
     dcc.Store(id="editing-expense-id"),
+    dcc.Store(id="history-recheck-store"),
     html.H5("History", className="mb-1"),
     html.P("Browse past transactions and track spending by category.",
            className="text-muted mb-4"),
@@ -149,6 +162,14 @@ layout = html.Div([
                               "color": "#fff"}),
         ]),
     ], id="edit-expense-modal", is_open=False, size="lg"),
+
+    # ── Expenses saved while Gemini was unavailable ────────────────────────
+    dbc.Alert([
+        html.Span(id="offline-recheck-text"),
+        dbc.Button("Re-check with Gemini", id="recheck-offline-btn", color="warning",
+                   size="sm", className="ms-3", n_clicks=0),
+    ], id="offline-recheck-alert", is_open=False, color="warning", className="mb-3"),
+    html.Div(id="offline-recheck-feedback"),
 
     # ── Category insights ──────────────────────────────────────────────────
     dbc.Card(dbc.CardBody([
@@ -356,6 +377,65 @@ def reset_page_on_filter_change(_cat, _kw):
     return 1
 
 
+def _mark_reviewed(expense_id: int) -> None:
+    """The user edited an expense that was saved without Gemini: keep their edit on re-check."""
+    row = fetch_expense(expense_id)
+    if row and row.get("source") in OFFLINE_SOURCES:
+        update_expense_source(expense_id, SOURCE_REVIEWED)
+
+
+@callback(
+    Output("offline-recheck-alert", "is_open"),
+    Output("offline-recheck-text", "children"),
+    Input("expense-deleted-store", "data"),
+    Input("history-cat-updated-store", "data"),
+    Input("history-expense-updated-store", "data"),
+    Input("history-recheck-store", "data"),
+)
+def update_recheck_notice(_deleted, _cat_updated, _expense_updated, _rechecked):
+    """Show how many expenses were saved without Gemini and still await a re-check."""
+    count = count_expenses_by_source(OFFLINE_SOURCES)
+    if not count:
+        return False, ""
+    noun = "expense was" if count == 1 else "expenses were"
+    return True, f"{count} {noun} saved without Gemini; their category may be a guess."
+
+
+@callback(
+    Output("offline-recheck-feedback", "children"),
+    Output("history-recheck-store", "data"),
+    Input("recheck-offline-btn", "n_clicks"),
+    prevent_initial_call=True,
+)
+def recheck_offline_expenses(n_clicks):
+    """Re-categorise only the offline-saved expenses with Gemini; never overwrite on failure."""
+    if not n_clicks:
+        return dash.no_update, dash.no_update
+    rows = fetch_expenses_by_source(OFFLINE_SOURCES)
+    if not rows:
+        return dbc.Alert("Nothing to re-check.", color="info", duration=4000, dismissable=True), \
+            dash.no_update
+    items = [{"description": r.get("description") or "", "merchant": r.get("merchant") or ""}
+             for r in rows]
+    try:
+        categories = classify_expenses(items, strict=True)
+    except ClassificationError:
+        return (
+            dbc.Alert("Gemini is still unavailable. Nothing was changed.",
+                      color="warning", dismissable=True),
+            dash.no_update,
+        )
+    for row, category in zip(rows, categories):
+        update_expense_category(row["id"], category)
+        update_expense_source(row["id"], SOURCE_AI_RECHECKED)
+    noun = "expense" if len(rows) == 1 else "expenses"
+    return (
+        dbc.Alert(f"Re-checked {len(rows)} {noun} with Gemini.", color="success",
+                  duration=4000, dismissable=True),
+        {"rechecked_at": datetime.now().isoformat(timespec="seconds")},
+    )
+
+
 @callback(
     Output("history-cat-updated-store", "data"),
     Input({"type": "hist-cat-select", "index": ALL}, "value"),
@@ -368,6 +448,7 @@ def update_category_inline(values):
         if trigger["value"]:
             expense_id = json.loads(trigger["prop_id"].split(".")[0])["index"]
             update_expense_category(expense_id, trigger["value"])
+            _mark_reviewed(expense_id)
     return ctx.triggered_id
 
 
@@ -455,6 +536,7 @@ def save_edit_expense(save_clicks, cancel_clicks, expense_id,
         description.strip(),
         date_val[:10],
     )
+    _mark_reviewed(expense_id)
     return False, expense_id, ""
 
 

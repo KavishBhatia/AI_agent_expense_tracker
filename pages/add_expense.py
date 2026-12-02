@@ -6,81 +6,10 @@ import dash
 import dash_bootstrap_components as dbc
 from dash import Input, Output, State, callback, dcc, html
 
-from expense_tracker_agent import agent_bridge
+from expense_tracker_agent import agent_bridge, fallback
 from expense_tracker_agent.db import fetch_expenses
-from expense_tracker_agent.tools import CATEGORIES, add_expense
 
 dash.register_page(__name__, path="/add", name="Add Expense")
-
-
-_GROCERY_KW = {"edeka", "rewe", "lidl", "aldi", "kaufland", "netto", "penny", "norma",
-               "supermarkt", "grocery", "supermarket", "bäckerei", "bakery"}
-_DINING_KW  = {"restaurant", "cafe", "kaffee", "coffee", "pizza", "burger", "kebab",
-               "mcdonald", "mensa", "bistro", "bäcker", "imbiss", "diner", "sushi"}
-_PERSONAL_CARE_KW = {"rossmann", "dm", "müller", "muller", "shampoo", "skincare",
-                     "cosmetics", "toiletries", "soap", "toothpaste", "deodorant"}
-_COMMUTE_KW = {"uber", "taxi", "bus", "bahn", "train", "metro", "tram", "mvv", "hvv",
-               "fuel", "tanken", "petrol", "parking", "bvg", "db"}
-_ENTERTAINMENT_KW = {"cinema", "kino", "movie", "concert", "theatre", "museum",
-                     "netflix", "spotify", "gaming", "steam"}
-_ALCOHOL_KW = {"beer", "bier", "wine", "wein", "spirits", "bar", "pub", "cocktail", "gin", "vodka"}
-
-
-def _infer_category(text: str) -> str:
-    t = text.lower()
-    if any(k in t for k in _ALCOHOL_KW):
-        return "Alcohol"
-    if any(k in t for k in _PERSONAL_CARE_KW):
-        return "Personal Care"
-    if any(k in t for k in _GROCERY_KW):
-        return "Groceries"
-    if any(k in t for k in _DINING_KW):
-        return "Food & Dining"
-    if any(k in t for k in _COMMUTE_KW):
-        return "Commute"
-    if any(k in t for k in _ENTERTAINMENT_KW):
-        return "Entertainment"
-    return "Miscellaneous"
-
-
-def _try_fallback_parse(raw_text: str, selected_date: str | None) -> str | None:
-    """Regex-based expense parser used when the AI API is unavailable."""
-    amt_m = re.search(r"€?\s*(\d+[.,]\d{1,2}|\d+(?=\s*€)|\d+)", raw_text, re.IGNORECASE)
-    if not amt_m:
-        return None
-    amount = float(amt_m.group(1).replace(",", "."))
-
-    merch_m = re.search(r"\b(?:at|from|bei|@)\s+([A-Za-zÄÖÜäöüß][A-Za-zÄÖÜäöüß0-9\s&-]{0,30}?)(?:\s+on\b|\s*$|,)", raw_text, re.IGNORECASE)
-    merchant = merch_m.group(1).strip() if merch_m else None
-
-    expense_date = selected_date[:10] if selected_date else None
-    if not expense_date:
-        date_m = re.search(r"\bon\s+(\d{1,2}[/.\-]\d{1,2}(?:[/.\-]\d{2,4})?)", raw_text, re.IGNORECASE)
-        if date_m:
-            parts = re.split(r"[/.\-]", date_m.group(1))
-            try:
-                day, month = int(parts[0]), int(parts[1])
-                year = int(parts[2]) if len(parts) > 2 else _date.today().year
-                if year < 100:
-                    year += 2000
-                expense_date = f"{year:04d}-{month:02d}-{day:02d}"
-            except (ValueError, IndexError):
-                pass
-    if not expense_date:
-        expense_date = _date.today().isoformat()
-
-    context = f"{raw_text} {merchant or ''}"
-    category = _infer_category(context)
-    description = (merchant or raw_text[:40]).strip()
-
-    result = add_expense(
-        amount=amount,
-        description=description,
-        category=category,
-        merchant=merchant,
-        date=expense_date,
-    )
-    return f"⚠️ AI unavailable (rate limit hit). Added directly:\n{result}"
 
 
 def _bubble(text: str, is_user: bool):
@@ -223,18 +152,15 @@ def handle_chat_response(pending, messages):
     except Exception:
         expenses_after = fetch_expenses()
         if len(expenses_after) > count_before:
-            last = expenses_after[-1]
+            # fetch_expenses() is sorted by date, so pick the newest row by id
+            last = max(expenses_after, key=lambda r: r["id"])
             response = (
                 f"⚠️ AI hit an error but your expense was saved: "
                 f"{last['description']} €{last['amount']:.2f} [{last['category']}]"
             )
         else:
             fallback_text = re.sub(r"^On \d{4}-\d{2}-\d{2}: ", "", agent_text)
-            fallback = _try_fallback_parse(fallback_text, selected_date)
-            response = fallback if fallback else (
-                "⚠️ AI unavailable. Could not auto-parse — "
-                "try a clearer format like '€12.50 at Edeka' or '€5 beer'."
-            )
+            response, _saved = fallback.save_offline(fallback_text, selected_date)
 
     updated_messages = (messages or []) + [{"role": "agent", "text": response}]
 

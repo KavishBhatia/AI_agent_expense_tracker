@@ -17,6 +17,10 @@ _SYSTEM = (
 
 _CHUNK_SIZE = 50
 
+
+class ClassificationError(Exception):
+    """Raised by classify_expenses(strict=True) when Gemini cannot classify."""
+
 # Deterministic merchant → category rules applied BEFORE sending to Gemini.
 # Keys are lowercase; matched when the merchant name equals or starts with the key.
 _MERCHANT_RULES: dict[str, str] = {
@@ -61,13 +65,24 @@ def _rule_match(merchant: str) -> str | None:
     return None
 
 
-def classify_expenses(items: list[dict]) -> list[str]:
+def rule_category(merchant: str) -> str | None:
+    """Public wrapper: category for a merchant from the deterministic rules, or None."""
+    return _rule_match(merchant)
+
+
+def merchant_rule_names() -> list[str]:
+    """Lower-case merchant names that have a deterministic category rule."""
+    return list(_MERCHANT_RULES)
+
+
+def classify_expenses(items: list[dict], strict: bool = False) -> list[str]:
     """
     Classify a list of expenses using merchant rules first, then Gemini for the rest.
 
     items: list of {"description": str, "merchant": str}
     Returns: list of category strings (same length/order).
-    Falls back to "Miscellaneous" on any Gemini error.
+    Falls back to "Miscellaneous" on any Gemini error, unless strict=True, in which
+    case ClassificationError is raised so callers never overwrite good data with a guess.
     """
     if not items:
         return []
@@ -84,7 +99,12 @@ def classify_expenses(items: list[dict]) -> list[str]:
 
     if ai_indices:
         ai_items = [items[i] for i in ai_indices]
-        client = genai.Client()
+        try:
+            client = genai.Client()
+        except Exception as exc:
+            if strict:
+                raise ClassificationError("Could not create the Gemini client") from exc
+            raise
         ai_results: list[str] = []
 
         for start in range(0, len(ai_items), _CHUNK_SIZE):
@@ -97,10 +117,15 @@ def classify_expenses(items: list[dict]) -> list[str]:
                 raw = re.sub(r"\s*```$", "", raw)
                 parsed = json.loads(raw)
                 if isinstance(parsed, list) and len(parsed) == len(chunk):
+                    if strict and any(not isinstance(c, str) or c not in CATEGORIES for c in parsed):
+                        raise ClassificationError("Gemini returned an unknown category")
                     ai_results.extend(c if c in CATEGORIES else "Miscellaneous" for c in parsed)
                     continue
-            except Exception:
-                pass
+            except Exception as exc:
+                if strict:
+                    raise ClassificationError("Gemini could not classify the expenses") from exc
+            if strict:
+                raise ClassificationError("Gemini returned an unusable classification")
             ai_results.extend(["Miscellaneous"] * len(chunk))
 
         for idx, cat in zip(ai_indices, ai_results):

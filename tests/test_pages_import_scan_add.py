@@ -7,7 +7,7 @@ Callbacks are plain functions (dash's @callback returns the original), so they a
 called directly. The DB is a throw-away temp file; the agent, the categoriser and the
 Gemini receipt scanner are mocked, so nothing touches the network or the real expenses.db.
 Pure helpers already covered elsewhere (tests/test_fallback_parser.py for
-_try_fallback_parse, tests/test_receipt_scanner.py for parse_receipt and the date
+tests/test_offline_rules.py + tests/test_fallback.py (chat fallback), tests/test_receipt_scanner.py for parse_receipt and the date
 helpers) are not repeated here.
 """
 import base64
@@ -676,28 +676,6 @@ class TestRecentSaves(BaseDbTest):
 # pages/add_expense.py
 # ══════════════════════════════════════════════════════════════════════════════
 
-class TestInferCategory(unittest.TestCase):
-    def test_keyword_groups(self):
-        cases = {
-            "weekly shop at Edeka": "Groceries",
-            "pizza night": "Food & Dining",
-            "taxi home": "Commute",
-            "cinema tickets": "Entertainment",
-            "shampoo": "Personal Care",
-            "red wine": "Alcohol",
-            "something unrecognisable": "Miscellaneous",
-        }
-        for text, category in cases.items():
-            self.assertEqual(add_page._infer_category(text), category, text)
-
-    def test_alcohol_takes_priority_over_groceries(self):
-        self.assertEqual(add_page._infer_category("beer at Edeka"), "Alcohol")
-
-    def test_personal_care_takes_priority_over_groceries(self):
-        self.assertEqual(add_page._infer_category("shampoo at Rewe"), "Personal Care")
-
-    def test_is_case_insensitive(self):
-        self.assertEqual(add_page._infer_category("EDEKA"), "Groceries")
 
 
 class TestBubble(unittest.TestCase):
@@ -815,17 +793,38 @@ class TestHandleChatResponse(BaseDbTest):
             _, messages, _, _, _, _ = self._call(
                 {"agent_text": "On 2026-06-17: €12.50 at Edeka", "selected_date": "2026-06-17"})
         reply = messages[-1]["text"]
-        self.assertIn("AI unavailable (rate limit hit)", reply)
+        self.assertIn("Gemini is unavailable", reply)
+        self.assertNotIn("rate limit", reply)
         saved = fetch_expenses()
         self.assertEqual(len(saved), 1)
         self.assertEqual((saved[0]["amount"], saved[0]["merchant"], saved[0]["date"],
-                          saved[0]["category"]),
-                         (12.5, "Edeka", "2026-06-17", "Groceries"))
+                          saved[0]["category"], saved[0]["source"]),
+                         (12.5, "Edeka", "2026-06-17", "Groceries", "chat_offline"))
+
+    def test_agent_error_keeps_store_and_purpose_in_the_offline_save(self):
+        with patch.object(add_page.agent_bridge, "chat", side_effect=RuntimeError("down")):
+            self._call({"agent_text": "On 2026-06-17: Aldi for pink dress 12,50",
+                        "selected_date": "2026-06-17"})
+        row = fetch_expenses()[0]
+        self.assertEqual((row["merchant"], row["description"], row["category"]),
+                         ("Aldi", "pink dress", "Clothing & Fashion"))
+
+    def test_saved_before_error_message_reports_the_newest_row_by_id_not_by_date(self):
+        insert_expense(1, "Groceries", "old but dated in the future", date="2026-12-31")
+
+        def chat_saves_then_fails(text):
+            insert_expense(100, "Alcohol", "just now", merchant="Edeka", date="2026-06-01")
+            raise RuntimeError("429")
+
+        with patch.object(add_page.agent_bridge, "chat", side_effect=chat_saves_then_fails):
+            _, messages, _, _, _, _ = self._call({"agent_text": "€100 at Edeka"})
+        self.assertIn("just now", messages[-1]["text"])
+        self.assertNotIn("future", messages[-1]["text"])
 
     def test_agent_error_with_unparseable_text_asks_for_a_clearer_format(self):
         with patch.object(add_page.agent_bridge, "chat", side_effect=RuntimeError("down")):
             _, messages, recent, pending, send_dis, input_dis = self._call({"agent_text": "hello there"})
-        self.assertIn("Could not auto-parse", messages[-1]["text"])
+        self.assertIn("could not understand", messages[-1]["text"])
         self.assertEqual(fetch_expenses(), [])
         self.assertEqual(pending, {"status": "idle"})
         self.assertFalse(send_dis or input_dis)  # UI is never left locked after a failure

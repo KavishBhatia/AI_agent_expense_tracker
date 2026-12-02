@@ -90,3 +90,19 @@ The system prompt built by `_build_instruction(today)` must include:
 3. Merchant extraction guidance, including the recognised merchant names (e.g. Action, Tedi, Woolworth, Amazon, Rossmann, Kaufland) and the "at [Store] for [item]" pattern
 4. Relative date resolution ("yesterday", "last Monday")
 5. The duplicate flow: on a duplicate warning, ask the user, and call `force_add_expense` only after they confirm
+
+---
+
+## Fallback Contract (Gemini unavailable)
+
+When the agent call raises and no expense was saved before the error, the chat page calls:
+
+```python
+fallback.save_offline(text: str, selected_date: str | None = None) -> tuple[str, bool]
+```
+
+- Returns `(message_for_the_user, saved)`; never raises for unparseable input.
+- Tries `backup_llm.extract_expense_with_reason` (Groq, only if `GROQ_API_KEY` is set; returns `(expense, None)` or `(None, reason)`), then `offline_rules.parse_expense_text`.
+- The picker date (`selected_date`) always wins over a date found in the text or returned by the backup model.
+- Does not save when `merchant` is set and the same date + merchant + amount already exists.
+- Saves with `source` = `chat_backup_ai` or `chat_offline` (`db.OFFLINE_SOURCES`); these are re-checked from the History page.

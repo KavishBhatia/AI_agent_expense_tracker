@@ -11,7 +11,7 @@ A personal expense tracker: a Dash multi-page web app plus a Google ADK chat age
 - **Language**: Python >=3.11, managed with `uv` (`uv.lock`), hatchling build
 - **Dependencies**: `google-adk==2.3.0`, `google-generativeai`, `pydantic`, `dash>=2.14`, `dash-bootstrap-components>=1.5`, `plotly>=5.18`, `pandas>=2`, `google-auth-oauthlib` and `google-api-python-client` (Drive backup only)
 - **Dev**: `pytest>=8` (tests are `unittest`-style classes run under pytest)
-- **Model**: Gemini 2.5 Flash, used by the agent, the categoriser fallback and the receipt scanner
+- **Model**: Gemini 2.5 Flash, used by the agent, the categoriser fallback and the receipt scanner; optional Groq (open-weight `openai/gpt-oss-20b`, OpenAI-style HTTPS API via `httpx`) as backup extraction when Gemini fails
 - **Setup**: `uv sync --dev`; copy `.env.example` to `.env` and set `GOOGLE_API_KEY`
 - **Run**: `uv run python app.py` (http://localhost:8050); `expense_start.command` / `expense_stop.command` are macOS launchers
 - **Test**: `uv run pytest tests/ -v`
@@ -41,13 +41,17 @@ expense_tracker_agent/
 ├── charts.py                  # KPI stats and Plotly figure builders
 ├── db.py                      # expenses.db access, migrations, merchant normalisation
 ├── dates.py                   # parse_csv_date: ISO read year-first, other formats day-first
+├── offline_rules.py           # no-network parser + infer_category (whole-word keywords)
+├── backup_llm.py              # Groq extraction (httpx) when Gemini is down; returns a reason on failure, never raises
+├── fallback.py                # save_offline: backup AI -> offline rules -> duplicate check -> save + flag
 └── trip_db.py                 # trips.db access
 scripts/
 ├── backup_db.py               # local + Google Drive backup (--auth, --local)
 └── install_backup_schedule.sh / uninstall_backup_schedule.sh
 tests/                         # test_db, test_tools, test_trip_db, test_receipt_scanner,
                                # test_agent, test_agent_bridge, test_history, test_charts,
-                               # test_fallback_parser, test_categoriser, test_dates
+                               # test_fallback_parser, test_categoriser, test_dates, test_offline_rules,
+                               # test_backup_llm, test_fallback, test_db_sources, test_history_recheck
 docs/superpowers/{specs,plans}/ # design docs for v2, history page, categoriser, trips
 ```
 
@@ -56,7 +60,7 @@ docs/superpowers/{specs,plans}/ # design docs for v2, history page, categoriser,
 Both databases are SQLite files in the working directory (`expenses.db`, `trips.db`; both gitignored).
 
 **`expenses.db`**
-- `expenses`: id, amount, merchant, category, description, date, timestamp, source (default `manual`), deleted (soft delete)
+- `expenses`: id, amount, merchant, category, description, date, timestamp, source (default `manual`; also `ai_chat`, `csv_import`, `receipt_scan`, and `chat_offline` / `chat_backup_ai` for expenses saved without Gemini, then `ai_chat` or `chat_reviewed` once re-checked or hand-edited), deleted (soft delete)
 - `expense_items`: line items, `parent_id` -> `expenses`
 - `budgets`: category (PK), monthly_limit
 - `init_db()` runs idempotent migrations on every start (add `deleted`, rename Transport -> Commute, normalise merchant casing, back-fill mis-parsed descriptions, import a legacy `expenses.csv`)
