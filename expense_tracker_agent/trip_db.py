@@ -136,7 +136,7 @@ def trip_expense_exists(trip_id: int, date: str, merchant: str | None, amount: f
     with _conn() as con:
         row = con.execute(
             "SELECT 1 FROM trip_expenses WHERE trip_id=? AND date=? AND merchant=? AND amount=? "
-            "AND deleted = 0 LIMIT 1",
+            "AND deleted = 0 AND trip_id IN (SELECT id FROM trips WHERE deleted = 0) LIMIT 1",
             (trip_id, date, merchant, amount),
         ).fetchone()
     return row is not None
@@ -172,7 +172,10 @@ def fetch_trip_expense(expense_id: int, include_deleted: bool = False) -> dict |
     sql = """SELECT id, trip_id, amount, merchant, category, description, date
              FROM trip_expenses WHERE id = ?"""
     if not include_deleted:
-        sql += " AND deleted = 0"
+        sql += (
+            " AND deleted = 0"
+            " AND trip_id IN (SELECT id FROM trips WHERE deleted = 0)"
+        )
     with _conn() as con:
         con.row_factory = sqlite3.Row
         row = con.execute(sql, (expense_id,)).fetchone()
