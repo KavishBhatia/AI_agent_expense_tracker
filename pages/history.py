@@ -216,7 +216,7 @@ layout = html.Div([
                 dbc.Select(id="history-filter-cat", options=_CAT_OPTIONS, value="Groceries"),
             ], md=3),
             dbc.Col([
-                html.Label("Show", className="small text-muted mb-1"),
+                html.Label("Show", htmlFor="history-filter-kind", className="small text-muted mb-1"),
                 dbc.Select(id="history-filter-kind", options=_KIND_OPTIONS, value="all"),
             ], md=3),
             dbc.Col([
