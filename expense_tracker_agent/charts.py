@@ -228,10 +228,6 @@ def fig_weekly_groceries_trend(start_date: str, end_date: str) -> Figure:
         .sort_values("week")
     )
     weekly["label"] = weekly["week"].apply(_week_label)
-    x_idx = list(range(len(weekly)))
-    y = weekly["total"].values
-    m, b = np.polyfit(x_idx, y, 1)
-    trend = [m * xi + b for xi in x_idx]
     fig = go.Figure()
     fig.add_trace(go.Scatter(
         x=weekly["label"], y=weekly["total"],
@@ -239,12 +235,16 @@ def fig_weekly_groceries_trend(start_date: str, end_date: str) -> Figure:
         name="Weekly total",
         marker=dict(color="#0d9488", size=9),
     ))
-    fig.add_trace(go.Scatter(
-        x=weekly["label"], y=trend,
-        mode="lines",
-        name="Trend",
-        line=dict(color="#f59e0b", dash="dash", width=2),
-    ))
+    # A trend line needs at least two weekly points (np.polyfit fails on a single point).
+    if len(weekly) >= 2:
+        x_idx = list(range(len(weekly)))
+        m, b = np.polyfit(x_idx, weekly["total"].values, 1)
+        fig.add_trace(go.Scatter(
+            x=weekly["label"], y=[m * xi + b for xi in x_idx],
+            mode="lines",
+            name="Trend",
+            line=dict(color="#f59e0b", dash="dash", width=2),
+        ))
     fig.update_layout(
         title="Weekly Grocery Spending",
         xaxis=dict(title="Week", type="category"),
