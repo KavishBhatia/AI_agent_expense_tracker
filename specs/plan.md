@@ -43,6 +43,7 @@ expense_tracker_agent/
 ├── db.py                      # expenses.db access, migrations, merchant normalisation
 ├── recurring.py               # recurring schedule math, catch-up generation, monthly cost summary
 ├── dates.py                   # parse_csv_date: ISO read year-first, other formats day-first
+├── csv_io.py                  # CSV decoding (UTF-8/cp1252/Latin-1), delimiter sniffing, parse_amount
 ├── offline_rules.py           # no-network parser + infer_category (whole-word keywords)
 ├── backup_llm.py              # Groq extraction (httpx) when Gemini is down; returns a reason on failure, never raises
 ├── fallback.py                # save_offline: backup AI -> offline rules -> duplicate check -> save + flag
@@ -53,7 +54,7 @@ scripts/
 tests/                         # test_db, test_tools, test_trip_db, test_receipt_scanner,
                                # test_agent, test_agent_bridge, test_history, test_charts,
                                # test_fallback_parser, test_categoriser, test_dates, test_offline_rules,
-                               # test_backup_llm, test_fallback, test_db_sources, test_history_recheck,
+                               # test_backup_llm, test_fallback, test_db_sources, test_history_recheck, test_csv_io,
                                # test_recurring, test_pages_recurring
 docs/superpowers/{specs,plans}/ # design docs for v2, history page, categoriser, trips
 ```
