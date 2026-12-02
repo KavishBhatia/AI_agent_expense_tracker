@@ -23,12 +23,13 @@ A personal expense tracker: a Dash multi-page web app plus a Google ADK chat age
 app.py                         # Dash shell: navbar, tools drawer, global stores, undo toast
 assets/custom.css
 pages/
-├── dashboard.py               # KPI cards, charts, day drill-down, budget progress
+├── dashboard.py               # KPI cards, charts, day drill-down, budget progress; "Include recurring" switch (off by default)
 ├── add_expense.py             # chat UI over agent_bridge, date picker
 ├── history.py                 # search, per-category averages, edit, delete + undo
 ├── import_csv.py              # CSV upload, column auto-detect, preview
 ├── scan_receipt.py            # receipt scan -> editable table -> save
 ├── budgets.py                 # monthly budget sliders per category
+├── recurring.py               # recurring items: summary cards, table, add/edit/pause/delete
 ├── backup.py                  # backup page
 ├── trips.py                   # trip list / create / delete
 └── trip_detail.py             # trip expenses: add, import, edit, delete, duplicate detection
@@ -40,6 +41,7 @@ expense_tracker_agent/
 ├── receipt_scanner.py         # Gemini Vision parse, date normalisation, API error handling
 ├── charts.py                  # KPI stats and Plotly figure builders
 ├── db.py                      # expenses.db access, migrations, merchant normalisation
+├── recurring.py               # recurring schedule math, catch-up generation, monthly cost summary
 ├── dates.py                   # parse_csv_date: ISO read year-first, other formats day-first
 ├── offline_rules.py           # no-network parser + infer_category (whole-word keywords)
 ├── backup_llm.py              # Groq extraction (httpx) when Gemini is down; returns a reason on failure, never raises
@@ -51,7 +53,8 @@ scripts/
 tests/                         # test_db, test_tools, test_trip_db, test_receipt_scanner,
                                # test_agent, test_agent_bridge, test_history, test_charts,
                                # test_fallback_parser, test_categoriser, test_dates, test_offline_rules,
-                               # test_backup_llm, test_fallback, test_db_sources, test_history_recheck
+                               # test_backup_llm, test_fallback, test_db_sources, test_history_recheck,
+                               # test_recurring, test_pages_recurring
 docs/superpowers/{specs,plans}/ # design docs for v2, history page, categoriser, trips
 ```
 
@@ -63,6 +66,7 @@ Both databases are SQLite files in the working directory (`expenses.db`, `trips.
 - `expenses`: id, amount, merchant, category, description, date, timestamp, source (default `manual`; also `ai_chat`, `csv_import`, `receipt_scan`, and `chat_offline` / `chat_backup_ai` for expenses saved without Gemini, then `ai_chat` or `chat_reviewed` once re-checked or hand-edited), deleted (soft delete)
 - `expense_items`: line items, `parent_id` -> `expenses`
 - `budgets`: category (PK), monthly_limit
+- `recurring_expenses`: fixed costs with a frequency and anchor date; generated rows are `expenses` with `source='recurring'` and `recurring_id` (unique per item and date)
 - `init_db()` runs idempotent migrations on every start (add `deleted`, rename Transport -> Commute, normalise merchant casing, back-fill mis-parsed descriptions, import a legacy `expenses.csv`)
 
 **`trips.db`**

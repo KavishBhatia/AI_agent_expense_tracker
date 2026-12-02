@@ -26,6 +26,7 @@ Open http://localhost:8050. `expenses.db` and `trips.db` are created on first la
 | `/history` | History |
 | `/trips`, `/trip` | Trips |
 | `/budgets` | Budgets |
+| `/recurring` | Recurring expenses |
 | `/import` | Import CSV |
 | `/scan` | Scan Receipt |
 | `/backup` | Backup |

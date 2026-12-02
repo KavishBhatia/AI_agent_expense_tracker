@@ -18,6 +18,8 @@
 - [x] Budgets with dashboard progress and alerts
 - [x] Trips (separate DB, list/detail, CSV import, edit)
 - [x] Daily backup to Google Drive and local
+- [x] Recurring expenses: page, automatic catch-up generation, monthly cost summary
+- [x] Dashboard hides recurring expenses by default with an "Include recurring expenses" switch (budgets always count them)
 - [x] Merchant normalisation and recognised merchants (Action, Tedi, Woolworth, Amazon, Rossmann, Kaufland)
 - [x] Refresh `specs/` and `README.md` to match the current app
 
@@ -50,4 +52,5 @@
 - [ ] Backup page can show a stray file such as `expenses_manual.db` as the latest backup (reverse filename sort)
 - [x] The chat fallback matched keywords as substrings ("business lunch" became Commute); replaced by whole-word `offline_rules.infer_category`
 - [x] "1 transactions" wording on the dashboard drill-down (now "1 transaction")
+- [x] Weekly groceries trend chart showed "Chart error: SVD did not converge" with only one week of grocery data; the trend line is now drawn only from two weekly points (PR #46)
 - [ ] Minor: failed CSV rows are numbered off by one; trip CSV amounts with thousands separators are silently skipped
