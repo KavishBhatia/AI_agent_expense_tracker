@@ -59,7 +59,7 @@ Expenses saved this way are flagged (`source` = `chat_backup_ai` / `chat_offline
 uv run python app.py
 ```
 
-Open [http://localhost:8050](http://localhost:8050). The SQLite database is created automatically on first launch.
+Open [http://localhost:8050](http://localhost:8050). The SQLite databases (`expenses.db`, `trips.db`) are created automatically on first launch **in the project folder**, no matter which directory you start the app from. To keep them elsewhere, set `EXPENSE_DB_PATH` and/or `TRIPS_DB_PATH` (in `.env` or the environment); the backup script honours the same variables.
 
 ## Project structure
 
@@ -117,6 +117,8 @@ AI_agent_expense_tracker/
 ```
 
 ## Running tests
+
+The test suite uses temporary databases, so running it never touches your real `expenses.db` / `trips.db`.
 
 ```bash
 uv run pytest tests/ -v

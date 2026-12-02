@@ -8,7 +8,7 @@ Current decisions behind the app. The original CSV-era research (stdlib `csv` pe
 
 **Rationale**: Zero extra dependencies, queryable for dashboards, history search and budgets, soft delete and migrations are straightforward. Fine at personal scale.
 
-**Trade-offs**: DB paths are relative to the working directory, and migrations run on every start with no version table. Both are listed as known gaps in `plan.md`.
+**Trade-offs**: DB paths are anchored to the project folder (override with `EXPENSE_DB_PATH` / `TRIPS_DB_PATH`), so starting the app from another folder can no longer create a second, empty database. Migrations still run on every start with no version table; that is a deliberate choice, because they are idempotent and cheap and also self-heal data (for example new merchant spellings are normalised on start). A version table would stop that unless each fix became a numbered migration.
 
 ## 2. Categorisation
 
