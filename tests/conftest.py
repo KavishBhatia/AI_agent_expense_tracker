@@ -8,3 +8,12 @@ from unittest.mock import patch as _patch
 
 _register_page_patcher = _patch("dash.register_page", return_value=None)
 _register_page_patcher.start()
+
+
+import pytest  # noqa: E402
+
+
+@pytest.fixture(autouse=True)
+def _no_backup_llm_key(monkeypatch):
+    """Tests must never call the backup AI (Groq), even if a real key is in the environment."""
+    monkeypatch.delenv("GROQ_API_KEY", raising=False)
