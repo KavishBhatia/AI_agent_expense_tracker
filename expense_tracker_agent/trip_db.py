@@ -36,6 +36,11 @@ def init_trip_db() -> None:
                 date        TEXT    NOT NULL
             );
         """)
+        # Migration: soft delete (undo) for trips and trip expenses, like the main expenses.
+        for table in ("trips", "trip_expenses"):
+            columns = [r[1] for r in con.execute(f"PRAGMA table_info({table})")]
+            if "deleted" not in columns:
+                con.execute(f"ALTER TABLE {table} ADD COLUMN deleted INTEGER NOT NULL DEFAULT 0")
 
 
 def create_trip(name: str) -> int:
@@ -62,7 +67,8 @@ def fetch_trips() -> list[dict]:
                COALESCE(SUM(e.amount), 0.0) AS total,
                COUNT(e.id) AS count
         FROM trips t
-        LEFT JOIN trip_expenses e ON e.trip_id = t.id
+        LEFT JOIN trip_expenses e ON e.trip_id = t.id AND e.deleted = 0
+        WHERE t.deleted = 0
         GROUP BY t.id
         ORDER BY (MAX(e.date) IS NULL) ASC, MAX(e.date) DESC, t.created_at DESC
     """
@@ -79,8 +85,8 @@ def fetch_trip(trip_id: int) -> dict | None:
                COALESCE(SUM(e.amount), 0.0) AS total,
                COUNT(e.id) AS count
         FROM trips t
-        LEFT JOIN trip_expenses e ON e.trip_id = t.id
-        WHERE t.id = ?
+        LEFT JOIN trip_expenses e ON e.trip_id = t.id AND e.deleted = 0
+        WHERE t.id = ? AND t.deleted = 0
         GROUP BY t.id
     """
     with _conn() as con:
@@ -91,10 +97,11 @@ def fetch_trip(trip_id: int) -> dict | None:
 
 def fetch_trip_expenses(trip_id: int) -> list[dict]:
     sql = """
-        SELECT id, trip_id, amount, merchant, category, description, date
-        FROM trip_expenses
-        WHERE trip_id = ?
-        ORDER BY date ASC
+        SELECT e.id, e.trip_id, e.amount, e.merchant, e.category, e.description, e.date
+        FROM trip_expenses e
+        JOIN trips t ON t.id = e.trip_id
+        WHERE e.trip_id = ? AND e.deleted = 0 AND t.deleted = 0
+        ORDER BY e.date ASC
     """
     with _conn() as con:
         con.row_factory = sqlite3.Row
@@ -126,26 +133,44 @@ def trip_expense_exists(trip_id: int, date: str, merchant: str | None, amount: f
         return False
     with _conn() as con:
         row = con.execute(
-            "SELECT 1 FROM trip_expenses WHERE trip_id=? AND date=? AND merchant=? AND amount=? LIMIT 1",
+            "SELECT 1 FROM trip_expenses WHERE trip_id=? AND date=? AND merchant=? AND amount=? "
+            "AND deleted = 0 LIMIT 1",
             (trip_id, date, merchant, amount),
         ).fetchone()
     return row is not None
 
 
 def delete_trip(trip_id: int) -> None:
+    """Hide a trip together with its expenses (soft delete; restore_trip brings it all back).
+
+    The expenses themselves are left untouched, so an expense deleted earlier stays deleted
+    after the trip is restored.
+    """
     with _conn() as con:
-        con.execute("PRAGMA foreign_keys = ON")
-        con.execute("DELETE FROM trips WHERE id = ?", (trip_id,))
+        con.execute("UPDATE trips SET deleted = 1 WHERE id = ?", (trip_id,))
+
+
+def restore_trip(trip_id: int) -> None:
+    with _conn() as con:
+        con.execute("UPDATE trips SET deleted = 0 WHERE id = ?", (trip_id,))
 
 
 def delete_trip_expense(expense_id: int) -> None:
+    """Soft delete: the row is kept so the deletion can be undone."""
     with _conn() as con:
-        con.execute("DELETE FROM trip_expenses WHERE id = ?", (expense_id,))
+        con.execute("UPDATE trip_expenses SET deleted = 1 WHERE id = ?", (expense_id,))
 
 
-def fetch_trip_expense(expense_id: int) -> dict | None:
+def restore_trip_expense(expense_id: int) -> None:
+    with _conn() as con:
+        con.execute("UPDATE trip_expenses SET deleted = 0 WHERE id = ?", (expense_id,))
+
+
+def fetch_trip_expense(expense_id: int, include_deleted: bool = False) -> dict | None:
     sql = """SELECT id, trip_id, amount, merchant, category, description, date
              FROM trip_expenses WHERE id = ?"""
+    if not include_deleted:
+        sql += " AND deleted = 0"
     with _conn() as con:
         con.row_factory = sqlite3.Row
         row = con.execute(sql, (expense_id,)).fetchone()

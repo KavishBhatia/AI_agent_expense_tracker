@@ -71,7 +71,7 @@ Both databases are SQLite files in the working directory (`expenses.db`, `trips.
 
 **`trips.db`**
 - `trips`: id, name, created_at
-- `trip_expenses`: id, trip_id (`ON DELETE CASCADE`), amount, merchant, category, description, date (hard delete)
+- `trip_expenses`: id, trip_id (`ON DELETE CASCADE`), amount, merchant, category, description, date, deleted (soft delete with undo, also on `trips`)
 
 ## Agent Tools (`tools.py`)
 
@@ -99,6 +99,5 @@ Both databases are SQLite files in the working directory (`expenses.db`, `trips.
 - `specs/` and `README.md` were refreshed on 2026-11-23 to match the current app; keep them in sync when features change (see `tasks.md`)
 
 **Design inconsistencies**
-- Trip expenses are hard-deleted while main expenses are soft-deleted
 - DB paths are relative to the working directory, so running from elsewhere creates new DBs
 - Migrations run on every start with no schema version table

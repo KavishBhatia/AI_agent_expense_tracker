@@ -72,7 +72,8 @@ There is no schema version table.
 CREATE TABLE trips (
     id         INTEGER PRIMARY KEY AUTOINCREMENT,
     name       TEXT NOT NULL,
-    created_at TEXT NOT NULL
+    created_at TEXT NOT NULL,
+    deleted    INTEGER NOT NULL DEFAULT 0             -- soft delete (undo)
 );
 
 CREATE TABLE trip_expenses (
@@ -82,11 +83,12 @@ CREATE TABLE trip_expenses (
     merchant    TEXT,
     category    TEXT NOT NULL,
     description TEXT,
-    date        TEXT NOT NULL
+    date        TEXT NOT NULL,
+    deleted     INTEGER NOT NULL DEFAULT 0            -- soft delete (undo)
 );
 ```
 
-Trip expenses are hard-deleted.
+Trips and trip expenses are soft-deleted (`deleted = 1`): every read excludes them (an expense of a deleted trip is hidden too, but keeps its own flag), and `restore_trip` / `restore_trip_expense` undo a delete. `init_trip_db()` adds the columns to an existing database.
 
 ## Data flow
 

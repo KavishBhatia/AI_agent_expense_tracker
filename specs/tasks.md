@@ -41,7 +41,7 @@
 - [x] Budget progress/threshold tests (dashboard) and more `agent_bridge` tests
 
 ### Design cleanups
-- [ ] Decide on soft delete for trip expenses (currently hard delete, unlike main expenses)
+- [x] Soft delete with an Undo toast for trip expenses and whole trips (like the main expenses)
 - [ ] Resolve DB paths relative to the project root instead of the working directory
 - [ ] Add a schema version table instead of running all migrations on every start
 - [x] Recompute the agent's "today" per request (`_instruction_provider` in `agent.py`)

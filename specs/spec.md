@@ -37,6 +37,7 @@ A local, single-user expense tracker with two ways in: a conversational Gemini a
 
 ### R7 — Trips
 - Separate expense lists per trip (`trips.db`): manual add, CSV import, edit, delete, duplicate detection, daily chart.
+- Deleting a trip expense or a whole trip is a soft delete with an Undo toast (like the main expenses). A deleted trip is hidden together with its expenses and restoring it brings back exactly what was there; an expense deleted earlier stays deleted. A deleted expense does not count as a duplicate of a new one.
 
 ### R8 — Backup
 - `scripts/backup_db.py` backs up both databases locally and to Google Drive (OAuth); a macOS schedule can be installed or removed with the scripts in `scripts/`.

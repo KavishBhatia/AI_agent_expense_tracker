@@ -11,7 +11,7 @@ A personal expense tracker with a conversational AI agent and a web dashboard. L
 | **Import CSV** | Upload a CSV, auto-detect date/cost/merchant columns (DD/MM/YYYY aware), preview before committing, get per-row error detail on failures. |
 | **Scan Receipt** | Upload a receipt photo — Gemini Vision extracts the merchant, total, and individual line items into an editable table before saving. |
 | **History** | Search expenses by keyword, see per-category averages, edit entries, and delete with confirmation and undo. A notice offers to re-check expenses that were saved while Gemini was down. Expenses added by a recurring item carry a "recurring" badge, and a "Show" filter lists all, only recurring, or hides recurring. |
-| **Trips** | Track expenses per trip in a separate database: add manually or import CSV, edit, and get duplicate detection plus a daily chart. |
+| **Trips** | Track expenses per trip in a separate database: add manually or import CSV, edit, and get duplicate detection plus a daily chart. Deleting a trip or a single trip expense shows an **Undo** toast, like the main expenses. |
 | **Budgets** | Set a monthly limit per category; the dashboard shows progress bars and alerts. |
 | **Recurring** | Add fixed costs (rent, subscriptions, insurance) once; they are added automatically every week, month or year. Shows your normalised monthly cost of everything recurring next to this month's real spending. Pause, resume, edit or end an item any time. |
 | **Backup** | Daily backup of both databases, locally and to Google Drive (see `scripts/`). |

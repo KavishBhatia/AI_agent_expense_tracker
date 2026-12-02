@@ -5,9 +5,21 @@ import dash
 import dash_bootstrap_components as dbc
 from dash import ALL, Input, Output, State, callback, dcc, html
 
-from expense_tracker_agent.trip_db import create_trip, delete_trip, fetch_trips
+from expense_tracker_agent.trip_db import create_trip, delete_trip, fetch_trip, fetch_trips, restore_trip
 
 dash.register_page(__name__, path="/trips", name="Trips")
+
+_TOAST_HIDDEN = {"position": "fixed", "bottom": "20px", "right": "20px",
+                 "zIndex": 9999, "display": "none"}
+_TOAST_VISIBLE = {**_TOAST_HIDDEN, "display": "block"}
+_EMPTY_TEXT = "No trips yet. Create one with '+ New Trip'."
+
+
+def _trips_children():
+    trips = fetch_trips()
+    if not trips:
+        return html.P(_EMPTY_TEXT, className="text-muted")
+    return [_trip_card(t) for t in trips]
 
 
 def _fmt_range(start, end):
@@ -50,6 +62,21 @@ def _trip_card(trip: dict):
 layout = html.Div([
     dcc.Location(id="trips-location", refresh=True),
     dcc.Store(id="pending-delete-trip-id"),
+    dcc.Store(id="trips-last-deleted"),
+    html.Div(
+        id="trips-undo-toast",
+        style=_TOAST_HIDDEN,
+        children=dbc.Alert(
+            [
+                html.Span(id="trips-undo-text", className="me-3 small"),
+                dbc.Button("Undo", id="trips-undo-btn", size="sm", n_clicks=0,
+                           style={"backgroundColor": "#e11d48", "borderColor": "#e11d48",
+                                  "color": "#fff"}),
+            ],
+            color="dark",
+            className="d-flex align-items-center mb-0 py-2 shadow",
+        ),
+    ),
     dbc.Row([
         dbc.Col(html.H4("Trips", className="mb-0"), width="auto"),
         dbc.Col(
@@ -91,10 +118,7 @@ layout = html.Div([
     Input("trips-location", "pathname"),
 )
 def refresh_trips(_):
-    trips = fetch_trips()
-    if not trips:
-        return html.P("No trips yet. Create one with '+ New Trip'.", className="text-muted")
-    return [_trip_card(t) for t in trips]
+    return _trips_children()
 
 
 @callback(
@@ -157,7 +181,8 @@ def open_del_trip_modal(n_clicks_list):
             trips = fetch_trips()
             trip = next((t for t in trips if t["id"] == tid), None)
             name = trip["name"] if trip else f"trip #{tid}"
-            body = ["Delete ", html.Strong(name), "? This will permanently remove all its expenses."]
+            body = ["Delete ", html.Strong(name),
+                    "? Its expenses go with it. You can undo this right after."]
             return True, body, tid
     return dash.no_update, dash.no_update, dash.no_update
 
@@ -165,20 +190,40 @@ def open_del_trip_modal(n_clicks_list):
 @callback(
     Output("confirm-delete-trip-modal", "is_open", allow_duplicate=True),
     Output("trips-list", "children", allow_duplicate=True),
+    Output("trips-undo-toast", "style"),
+    Output("trips-undo-text", "children"),
+    Output("trips-last-deleted", "data"),
     Input("confirm-del-trip-btn", "n_clicks"),
     Input("confirm-del-trip-cancel", "n_clicks"),
     State("pending-delete-trip-id", "data"),
     prevent_initial_call=True,
 )
 def handle_del_trip_confirm(confirm_clicks, cancel_clicks, tid):
+    """Delete (hide) the trip and offer to undo it; deleting is soft, nothing is removed."""
     ctx = dash.callback_context
     if ctx.triggered_id == "confirm-del-trip-btn" and confirm_clicks and tid:
+        trip = fetch_trip(tid)
+        name = trip["name"] if trip else f"trip #{tid}"
         delete_trip(tid)
-        trips = fetch_trips()
-        if not trips:
-            return False, html.P("No trips yet. Create one with '+ New Trip'.", className="text-muted")
-        return False, [_trip_card(t) for t in trips]
-    return False, dash.no_update
+        return (False, _trips_children(), _TOAST_VISIBLE, f"Deleted trip: {name}",
+                {"id": tid, "name": name})
+    return False, dash.no_update, dash.no_update, dash.no_update, dash.no_update
+
+
+@callback(
+    Output("trips-list", "children", allow_duplicate=True),
+    Output("trips-undo-toast", "style", allow_duplicate=True),
+    Output("trips-last-deleted", "data", allow_duplicate=True),
+    Input("trips-undo-btn", "n_clicks"),
+    State("trips-last-deleted", "data"),
+    prevent_initial_call=True,
+)
+def undo_trip_delete(n_clicks, last_deleted):
+    """Bring back the most recently deleted trip with all its expenses."""
+    if not n_clicks or not last_deleted:
+        return dash.no_update, dash.no_update, dash.no_update
+    restore_trip(last_deleted["id"])
+    return _trips_children(), _TOAST_HIDDEN, None
 
 
 @callback(
