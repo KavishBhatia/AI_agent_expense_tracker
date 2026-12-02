@@ -42,8 +42,8 @@
 
 ### Design cleanups
 - [ ] Decide on soft delete for trip expenses (currently hard delete, unlike main expenses)
-- [ ] Resolve DB paths relative to the project root instead of the working directory
-- [ ] Add a schema version table instead of running all migrations on every start
+- [x] DB paths are anchored to the project root (with `EXPENSE_DB_PATH` / `TRIPS_DB_PATH` overrides) and the test suite uses temporary databases
+- [x] Schema version table: decided to skip for now (idempotent migrations are cheap and self-heal data on every start; revisit if they become slow or risky)
 - [x] Recompute the agent's "today" per request (`_instruction_provider` in `agent.py`)
 
 ### Bugs found by the new tests (not yet fixed)

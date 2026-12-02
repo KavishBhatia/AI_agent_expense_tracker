@@ -7,7 +7,9 @@ from datetime import datetime
 from pathlib import Path
 from typing import Optional
 
-DB_PATH = Path("expenses.db")
+from expense_tracker_agent.paths import resolve_db_path
+
+DB_PATH = resolve_db_path("EXPENSE_DB_PATH", "expenses.db")
 
 _MERCHANT_CANONICAL: dict[str, str] = {
     "aldi":      "Aldi",

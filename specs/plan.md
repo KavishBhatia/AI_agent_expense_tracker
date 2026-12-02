@@ -42,6 +42,7 @@ expense_tracker_agent/
 ├── charts.py                  # KPI stats and Plotly figure builders
 ├── db.py                      # expenses.db access, migrations, merchant normalisation
 ├── recurring.py               # recurring schedule math, catch-up generation, monthly cost summary
+├── paths.py                   # database locations: project folder, EXPENSE_DB_PATH / TRIPS_DB_PATH overrides
 ├── dates.py                   # parse_csv_date: ISO read year-first, other formats day-first
 ├── offline_rules.py           # no-network parser + infer_category (whole-word keywords)
 ├── backup_llm.py              # Groq extraction (httpx) when Gemini is down; returns a reason on failure, never raises
@@ -60,7 +61,7 @@ docs/superpowers/{specs,plans}/ # design docs for v2, history page, categoriser,
 
 ## Data Model
 
-Both databases are SQLite files in the working directory (`expenses.db`, `trips.db`; both gitignored).
+Both databases are SQLite files in the project folder (`expenses.db`, `trips.db`; both gitignored), or wherever `EXPENSE_DB_PATH` / `TRIPS_DB_PATH` point.
 
 **`expenses.db`**
 - `expenses`: id, amount, merchant, category, description, date, timestamp, source (default `manual`; also `ai_chat`, `csv_import`, `receipt_scan`, and `chat_offline` / `chat_backup_ai` for expenses saved without Gemini, then `ai_chat` or `chat_reviewed` once re-checked or hand-edited), deleted (soft delete)
@@ -100,5 +101,4 @@ Both databases are SQLite files in the working directory (`expenses.db`, `trips.
 
 **Design inconsistencies**
 - Trip expenses are hard-deleted while main expenses are soft-deleted
-- DB paths are relative to the working directory, so running from elsewhere creates new DBs
-- Migrations run on every start with no schema version table
+- Migrations run on every start with no schema version table (deliberate for now: they are idempotent, cheap and self-healing; see `research.md`)

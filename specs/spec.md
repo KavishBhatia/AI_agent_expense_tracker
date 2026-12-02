@@ -10,7 +10,7 @@ A local, single-user expense tracker with two ways in: a conversational Gemini a
 
 ### R1 — Persistence
 - Expenses are stored in `expenses.db` (SQLite); trips in `trips.db`.
-- Databases are created automatically on first run; schema changes are applied by idempotent migrations in `init_db()`.
+- Databases are created automatically on first run, in the project folder regardless of the working directory (`expense_tracker_agent/paths.py`); `EXPENSE_DB_PATH` / `TRIPS_DB_PATH` override the location (also used by the backup script). Schema changes are applied by idempotent migrations in `init_db()`. The test suite points both at a temporary folder before the app modules are imported, so tests never touch real data.
 - Main expenses are soft-deleted (`deleted` flag) so deletes can be undone. On every app startup, `app.py` attempts to import a legacy `expenses.csv`; archive it after verifying migration to avoid reimporting rows, especially those without a merchant.
 
 ### R2 — Conversational entry and auto-categorisation

@@ -10,10 +10,11 @@ load_dotenv()  # GOOGLE_API_KEY / GROQ_API_KEY from .env; never overrides real e
 
 from expense_tracker_agent import recurring
 from expense_tracker_agent.db import init_db, migrate_from_csv
+from expense_tracker_agent.paths import PROJECT_ROOT
 from expense_tracker_agent.trip_db import init_trip_db
 
 init_db()
-migrate_from_csv(Path("expenses.csv"))
+migrate_from_csv(PROJECT_ROOT / "expenses.csv")
 init_trip_db()
 recurring.ensure_generated_today()  # add recurring expenses that fell due while the app was closed
 
