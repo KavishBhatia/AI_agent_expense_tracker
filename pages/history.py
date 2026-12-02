@@ -418,10 +418,11 @@ def recheck_offline_expenses(n_clicks):
     items = [{"description": r.get("description") or "", "merchant": r.get("merchant") or ""}
              for r in rows]
     try:
-        categories = classify_expenses(items, strict=True)
+        categories = classify_expenses(items, strict=True, use_rules=False)
     except ClassificationError:
         return (
-            dbc.Alert("Gemini is still unavailable. Nothing was changed.",
+            dbc.Alert("Could not re-check with Gemini (it is unavailable or returned unusable "
+                      "categories). Nothing was changed.",
                       color="warning", dismissable=True),
             dash.no_update,
         )

@@ -46,7 +46,7 @@ A local, single-user expense tracker with two ways in: a conversational Gemini a
 - Both extract store, purpose (description), amount, date and category. Category comes from what was bought first, then from the store; keywords match whole words only.
 - Only the user's chat text and today's date are sent to Groq, never stored expenses. If the backup AI fails, the chat reply says why (e.g. HTTP 429 rate limit) before using the offline rules.
 - Offline duplicates (same date + merchant + amount) are not saved. Sub-items and queries stay Gemini-only.
-- Saved rows get `source` = `chat_backup_ai` or `chat_offline`. History shows a notice with a **Re-check with Gemini** button that re-categorises only those rows (strict mode: nothing changes if Gemini still fails) and sets `source` to `ai_chat`. Editing a flagged expense by hand sets `source` to `chat_reviewed`, so a re-check never overwrites it.
+- Saved rows get `source` = `chat_backup_ai` or `chat_offline`. History shows a notice with a **Re-check with Gemini** button that re-categorises only those rows and sets `source` to `ai_chat`. Gemini decides from the description (merchant rules are skipped, so a store rule never overrides what was bought), and it runs in strict mode: if Gemini fails, or returns an unknown category, nothing changes and the user is told the re-check could not be done. Editing a flagged expense by hand sets `source` to `chat_reviewed`, so a re-check never overwrites it.
 
 ## Constraints
 - Local-only, single-user, personal scale (hundreds to low thousands of rows).

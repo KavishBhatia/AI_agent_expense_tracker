@@ -259,14 +259,60 @@ class TestStrictMode(unittest.TestCase):
         self.assertEqual(result, ["Groceries"])
         genai_mock.Client.assert_not_called()
 
-    def test_unknown_category_in_a_valid_reply_is_still_miscellaneous(self):
+    def test_unknown_category_in_a_valid_reply_raises(self):
+        # strict never accepts a guess: an unknown category must not become "Miscellaneous"
         genai_mock, _ = _mock_genai(json.dumps(["Spaceships"]))
-        self.assertEqual(self._strict([_item("a", "X")], genai_mock), ["Miscellaneous"])
+        with self.assertRaises(ClassificationError):
+            self._strict([_item("a", "X")], genai_mock)
+
+    def test_one_unknown_category_among_valid_ones_raises_for_the_whole_call(self):
+        genai_mock, _ = _mock_genai(json.dumps(["Gifts", "Spaceships"]))
+        with self.assertRaises(ClassificationError):
+            self._strict([_item("a", "X"), _item("b", "Y")], genai_mock)
+
+    def test_non_string_category_raises(self):
+        for reply in ([None], [5], [["Gifts"]], [{"c": "Gifts"}]):
+            genai_mock, _ = _mock_genai(json.dumps(reply))
+            with self.assertRaises(ClassificationError, msg=repr(reply)):
+                self._strict([_item("a", "X")], genai_mock)
 
     def test_default_is_still_non_strict(self):
         genai_mock, _ = _mock_genai(RuntimeError("API down"))
         with patch("expense_tracker_agent.categoriser.genai", genai_mock):
             self.assertEqual(classify_expenses([_item("a", "X")]), ["Miscellaneous"])
+
+
+class TestUseRulesSwitch(unittest.TestCase):
+    """use_rules=False sends every item to Gemini (a re-check must not let a store rule
+    override what was actually bought)."""
+
+    def test_default_applies_merchant_rules_first(self):
+        with patch("expense_tracker_agent.categoriser.genai") as genai_mock:
+            self.assertEqual(classify_expenses([_item("pink dress", "Aldi")]), ["Groceries"])
+        genai_mock.Client.assert_not_called()
+
+    def test_without_rules_every_item_goes_to_gemini_and_its_answer_wins(self):
+        genai_mock, generate = _mock_genai(json.dumps(["Clothing & Fashion", "Alcohol"]))
+        items = [_item("pink dress", "Aldi"), _item("beer", "Edeka")]
+        with patch("expense_tracker_agent.categoriser.genai", genai_mock):
+            result = classify_expenses(items, use_rules=False)
+        self.assertEqual(result, ["Clothing & Fashion", "Alcohol"])
+        prompt = generate.call_args.kwargs["contents"]
+        self.assertIn("pink dress", prompt)
+        self.assertIn("Aldi", prompt)
+        self.assertIn("beer", prompt)
+
+    def test_without_rules_and_strict_a_failure_raises(self):
+        genai_mock, _ = _mock_genai(RuntimeError("down"))
+        with patch("expense_tracker_agent.categoriser.genai", genai_mock):
+            with self.assertRaises(ClassificationError):
+                classify_expenses([_item("milk", "Edeka")], strict=True, use_rules=False)
+
+    def test_without_rules_a_non_strict_failure_is_miscellaneous_even_for_known_stores(self):
+        genai_mock, _ = _mock_genai(RuntimeError("down"))
+        with patch("expense_tracker_agent.categoriser.genai", genai_mock):
+            self.assertEqual(classify_expenses([_item("milk", "Edeka")], use_rules=False),
+                             ["Miscellaneous"])
 
 
 class TestPublicRuleHelpers(unittest.TestCase):
