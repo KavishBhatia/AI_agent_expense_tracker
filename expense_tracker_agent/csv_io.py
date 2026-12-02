@@ -8,7 +8,7 @@ import pandas as pd
 
 # Currency symbols and words, also glued to digits ("12EUR").
 _CURRENCY = re.compile(r"[€$£]|(?<![A-Za-z])(?:eur|euro|euros|usd|gbp)(?![A-Za-z])", re.IGNORECASE)
-_NUMBER = re.compile(r"[+-]?[\d.,]+")
+_NUMBER = re.compile(r"[+-]?[\d.,]+(?:[eE][+-]?\d+)?")
 
 
 def decode_csv(raw: bytes) -> str:
