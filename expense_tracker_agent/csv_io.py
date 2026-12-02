@@ -57,11 +57,18 @@ def parse_amount(raw) -> float:
     if commas and dots:
         decimal = "," if text.rfind(",") > text.rfind(".") else "."
         thousands = "." if decimal == "," else ","
+        grouped = rf"[+-]?\d{{1,3}}(?:{re.escape(thousands)}\d{{3}})+{re.escape(decimal)}\d*(?:[eE][+-]?\d+)?"
+        if not re.fullmatch(grouped, text):
+            raise ValueError(f"Not a number: {raw!r}")
         text = text.replace(thousands, "").replace(decimal, ".")
+    elif commas >= 2 or dots >= 2:
+        separator = "," if commas else "."
+        grouped = rf"[+-]?\d{{1,3}}(?:{re.escape(separator)}\d{{3}})+(?:[eE][+-]?\d+)?"
+        if not re.fullmatch(grouped, text):
+            raise ValueError(f"Not a number: {raw!r}")
+        text = text.replace(separator, "")
     elif commas:
-        text = text.replace(",", "") if commas >= 2 else text.replace(",", ".")
-    elif dots >= 2:
-        text = text.replace(".", "")
+        text = text.replace(",", ".")
     try:
         value = float(text)
     except ValueError:
