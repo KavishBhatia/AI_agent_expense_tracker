@@ -8,12 +8,14 @@ from dotenv import load_dotenv
 
 load_dotenv()  # GOOGLE_API_KEY / GROQ_API_KEY from .env; never overrides real environment variables
 
+from expense_tracker_agent import recurring
 from expense_tracker_agent.db import init_db, migrate_from_csv
 from expense_tracker_agent.trip_db import init_trip_db
 
 init_db()
 migrate_from_csv(Path("expenses.csv"))
 init_trip_db()
+recurring.ensure_generated_today()  # add recurring expenses that fell due while the app was closed
 
 app = dash.Dash(
     __name__,
@@ -104,6 +106,8 @@ app.layout = html.Div(
                 [
                     dbc.NavLink("Trips", href="/trips", active="exact", className="mb-2",
                                 style={"fontWeight": "500"}),
+                    dbc.NavLink("Recurring", href="/recurring", active="exact", className="mb-2",
+                                style={"fontWeight": "500"}),
                     dbc.NavLink("Set Budgets",  href="/budgets", active="exact", className="mb-2",
                                 style={"fontWeight": "500"}),
                     dbc.NavLink("Import CSV",   href="/import",  active="exact", className="mb-2",
@@ -139,6 +143,17 @@ def toggle_tools_drawer(_n, _pathname, is_open):
     return not is_open
 
 server = app.server
+
+
+@server.before_request
+def _add_due_recurring_expenses():
+    """First request of each day: add recurring expenses that have fallen due.
+
+    Runs before any callback, so pages never render without them, and it also covers a
+    long-running app passing midnight. Cheap after the first call of the day.
+    """
+    recurring.ensure_generated_today()
+
 
 if __name__ == "__main__":
     app.run(debug=True, port=8050)

@@ -69,7 +69,7 @@ class TestInitDb(BaseDbTest):
             "SELECT name FROM sqlite_master WHERE type='table' AND name NOT LIKE 'sqlite_%'"
         ).fetchall()}
         conn.close()
-        self.assertEqual(tables, {"expenses", "expense_items", "budgets"})
+        self.assertEqual(tables, {"expenses", "expense_items", "budgets", "recurring_expenses"})
 
 
 class TestAmazonMigration(BaseDbTest):
