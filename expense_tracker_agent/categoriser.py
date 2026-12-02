@@ -117,6 +117,8 @@ def classify_expenses(items: list[dict], strict: bool = False) -> list[str]:
                 raw = re.sub(r"\s*```$", "", raw)
                 parsed = json.loads(raw)
                 if isinstance(parsed, list) and len(parsed) == len(chunk):
+                    if strict and any(not isinstance(c, str) or c not in CATEGORIES for c in parsed):
+                        raise ClassificationError("Gemini returned an unknown category")
                     ai_results.extend(c if c in CATEGORIES else "Miscellaneous" for c in parsed)
                     continue
             except Exception as exc:
