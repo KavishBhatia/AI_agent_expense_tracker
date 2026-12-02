@@ -29,7 +29,7 @@ A local, single-user expense tracker with two ways in: a conversational Gemini a
 - **Receipt scan**: Gemini Vision extracts merchant, total and line items into an editable table. The date is confirmed before saving (dates older than 30 days are flagged), and API errors surface as a message in the UI.
 
 ### R5 — Review and edit
-- **Dashboard**: KPI cards, monthly trend, category donut, weekly bars, top merchants, weekly groceries trend, heatmap, and click-through day drill-down.
+- **Dashboard**: KPI cards, monthly trend, category donut, weekly bars, top merchants, weekly groceries trend, heatmap, and click-through drill-down: clicking a bar in the daily view lists that day, clicking a point in the monthly view (Last 3 Months, All Time) lists the whole month with dates.
 - **History**: keyword search, per-category averages, edit, delete with confirm and undo.
 
 ### R6 — Budgets
