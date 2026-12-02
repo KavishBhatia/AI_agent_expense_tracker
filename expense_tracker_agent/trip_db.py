@@ -134,7 +134,7 @@ def trip_expense_exists(trip_id: int, date: str, merchant: str | None, amount: f
     with _conn() as con:
         row = con.execute(
             "SELECT 1 FROM trip_expenses WHERE trip_id=? AND date=? AND merchant=? AND amount=? "
-            "AND deleted = 0 LIMIT 1",
+            "AND deleted = 0 AND trip_id IN (SELECT id FROM trips WHERE deleted = 0) LIMIT 1",
             (trip_id, date, merchant, amount),
         ).fetchone()
     return row is not None
