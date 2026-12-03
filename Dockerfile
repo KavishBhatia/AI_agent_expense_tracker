@@ -1,7 +1,6 @@
 FROM python:3.12-slim
 
 ENV PYTHONUNBUFFERED=1 PYTHONDONTWRITEBYTECODE=1 \
-    HOST=0.0.0.0 PORT=8050 \
     EXPENSE_DB_PATH=/data/expenses.db TRIPS_DB_PATH=/data/trips.db
 
 COPY --from=ghcr.io/astral-sh/uv:latest /uv /usr/local/bin/uv
@@ -17,6 +16,7 @@ RUN uv sync --frozen --no-dev \
 USER app
 
 EXPOSE 8050
+# Bind address and port are fixed here on purpose; docker-compose.yml and the Caddyfile target app:8050.
 # One worker on purpose: the chat session and the recurring catch-up guard live in memory.
 CMD ["uv", "run", "--no-sync", "gunicorn", "--workers", "1", "--threads", "8", \
      "--timeout", "120", "--bind", "0.0.0.0:8050", "app:server"]

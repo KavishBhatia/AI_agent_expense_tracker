@@ -36,3 +36,15 @@ def test_healthz_is_ok_and_leaks_nothing():
     resp = app_module.server.test_client().get("/healthz")
     assert resp.status_code == 200
     assert resp.get_json() == {"status": "ok"}
+
+
+def test_healthz_does_no_application_work(monkeypatch):
+    """A liveness probe must not trigger the recurring catch-up (it writes rows)."""
+    import app as app_module
+    calls = []
+    monkeypatch.setattr(app_module.recurring, "ensure_generated_today", lambda *a, **k: calls.append(1))
+    client = app_module.server.test_client()
+    assert client.get("/healthz").status_code == 200
+    assert calls == []
+    client.get("/")  # a real page still runs the catch-up
+    assert calls == [1]
