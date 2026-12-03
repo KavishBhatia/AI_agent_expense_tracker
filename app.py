@@ -5,6 +5,7 @@ import dash
 import dash_bootstrap_components as dbc
 from dash import Input, Output, State, callback, dcc, html
 from dotenv import load_dotenv
+from flask import request
 
 load_dotenv()  # GOOGLE_API_KEY / GROQ_API_KEY from .env; never overrides real environment variables
 
@@ -153,8 +154,20 @@ def _add_due_recurring_expenses():
     Runs before any callback, so pages never render without them, and it also covers a
     long-running app passing midnight. Cheap after the first call of the day.
     """
+    if request.path == "/healthz":  # liveness probes stay free of data work
+        return
     recurring.ensure_generated_today()
 
 
+@server.get("/healthz")
+def _healthz():
+    """Liveness check for the host / uptime monitor. No data, no login."""
+    return {"status": "ok"}
+
+
 if __name__ == "__main__":
-    app.run(debug=True, port=8050)
+    import os
+
+    from expense_tracker_agent.config import run_settings
+
+    app.run(**run_settings(os.environ))

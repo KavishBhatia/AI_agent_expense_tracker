@@ -1,0 +1,37 @@
+# App + Caddy (automatic HTTPS). Set DOMAIN in .env, e.g. DOMAIN=myexpenses.duckdns.org
+#
+# DO NOT expose this to the internet until the login (feat/login) is merged: until then the whole
+# app, including delete and export, is open to anyone who can reach the domain. Test on localhost only.
+#
+# First start on Linux: create the data folder yourself and give it to the container user
+# (uid 1000, see Dockerfile). Otherwise Docker creates it as root and the app cannot write its DBs:
+#   mkdir -p data && sudo chown 1000:1000 data
+services:
+  app:
+    build: .
+    env_file: .env
+    environment:
+      EXPENSE_DB_PATH: /data/expenses.db
+      TRIPS_DB_PATH: /data/trips.db
+    volumes:
+      - ./data:/data
+    restart: unless-stopped
+    expose:
+      - "8050"
+
+  caddy:
+    image: caddy:2
+    ports:
+      - "80:80"
+      - "443:443"
+    environment:
+      DOMAIN: ${DOMAIN}
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy_data:/data
+    depends_on:
+      - app
+    restart: unless-stopped
+
+volumes:
+  caddy_data:

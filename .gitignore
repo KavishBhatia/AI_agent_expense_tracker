@@ -227,3 +227,6 @@ trips.db
 .tokensave/
 .expense_tracker.pid
 .expense_tracker.tty
+
+# Server data volume (docker-compose)
+data/
