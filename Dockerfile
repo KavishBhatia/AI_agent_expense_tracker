@@ -13,7 +13,7 @@ RUN uv sync --frozen --no-dev --no-install-project
 
 COPY . .
 RUN uv sync --frozen --no-dev \
-    && useradd --create-home app && mkdir /data && chown app /data
+    && useradd --create-home --uid 1000 app && mkdir /data && chown app /data
 USER app
 
 EXPOSE 8050
