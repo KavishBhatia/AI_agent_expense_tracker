@@ -1,0 +1,30 @@
+# App + Caddy (automatic HTTPS). Set DOMAIN in .env, e.g. DOMAIN=myexpenses.duckdns.org
+services:
+  app:
+    build: .
+    env_file: .env
+    environment:
+      EXPENSE_DB_PATH: /data/expenses.db
+      TRIPS_DB_PATH: /data/trips.db
+    volumes:
+      - ./data:/data
+    restart: unless-stopped
+    expose:
+      - "8050"
+
+  caddy:
+    image: caddy:2
+    ports:
+      - "80:80"
+      - "443:443"
+    environment:
+      DOMAIN: ${DOMAIN}
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy_data:/data
+    depends_on:
+      - app
+    restart: unless-stopped
+
+volumes:
+  caddy_data:

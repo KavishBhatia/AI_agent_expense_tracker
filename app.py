@@ -156,5 +156,15 @@ def _add_due_recurring_expenses():
     recurring.ensure_generated_today()
 
 
+@server.get("/healthz")
+def _healthz():
+    """Liveness check for the host / uptime monitor. No data, no login."""
+    return {"status": "ok"}
+
+
 if __name__ == "__main__":
-    app.run(debug=True, port=8050)
+    import os
+
+    from expense_tracker_agent.config import run_settings
+
+    app.run(**run_settings(os.environ))

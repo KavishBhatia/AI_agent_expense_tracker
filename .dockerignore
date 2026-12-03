@@ -1,0 +1,11 @@
+.env
+.venv
+.git
+*.db
+*.db-*
+*.csv
+backups
+tests
+__pycache__
+*.egg-info
+.expense_tracker.pid
