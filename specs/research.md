@@ -57,6 +57,16 @@ Current decisions behind the app. The original CSV-era research (stdlib `csv` pe
 - **Hidden on the dashboard by default.** One large fixed payment on a single day dwarfs the everyday bars, so the dashboard filters `source = 'recurring'` out via `fetch_expenses(include_recurring=False)` behind a switch (default off). The filter is an opt-in parameter, so History, budgets and the chat tools keep seeing every expense. Budget bars deliberately count recurring spending: a rent payment should use up the Housing budget.
 - **Monthly cost is normalised** (weekly x 52/12, yearly / 12) and shown next to the real spending of the current month, because the two answer different questions (what my commitments cost vs. what I actually spent).
 
+## 10. Login
+
+**Decisions**:
+- **One flat guard, closed by default.** A `before_request` hook refuses everything except a short allowlist (`/login`, `/logout`, `/healthz`), so new pages, Dash internals (`/_dash-*`, `/_reload-hash`, `/_favicon.ico`) and static assets are protected automatically. Paths starting with `/_` and non-GET requests get 401 JSON; other requests redirect to `/login?next=...`. It is installed before the recurring catch-up hook, so a visitor who is not logged in never causes a database write.
+- **No new dependency.** Flask's signed session cookie and `werkzeug.security` password hashes (scrypt) are already installed with Flask.
+- **Sessions are tied to the credentials.** The cookie carries a fingerprint of username + password hash, so changing the password logs every device out.
+- **Lockout per visitor address**, in memory (one worker by design). Behind Caddy the real address is read from `X-Forwarded-For` through `ProxyFix(x_for=1)`, only in production: outside production a client-supplied header could otherwise be used to dodge the lockout. Without this, every visitor would share the proxy's address and an attacker could lock you out.
+- **Fails closed.** Production without credentials or `SECRET_KEY` does not start; a plain-text password where a hash belongs is rejected. A partial configuration is an error even locally.
+- **`next` redirect** accepts only local paths (no scheme, host, `//`, backslash or control characters).
+
 ## 8. Backup
 
 **Decision**: A standalone script copies both databases locally and to Google Drive via OAuth, run daily by a macOS schedule installed with `scripts/install_backup_schedule.sh`.

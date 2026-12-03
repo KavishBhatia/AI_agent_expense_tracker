@@ -1,4 +1,5 @@
 # app.py
+import os
 from pathlib import Path
 
 import dash
@@ -10,6 +11,7 @@ from flask import request
 load_dotenv()  # GOOGLE_API_KEY / GROQ_API_KEY from .env; never overrides real environment variables
 
 from expense_tracker_agent import recurring
+from expense_tracker_agent.auth import OPEN_PATHS, init_auth
 from expense_tracker_agent.db import init_db, migrate_from_csv
 from expense_tracker_agent.paths import PROJECT_ROOT
 from expense_tracker_agent.trip_db import init_trip_db
@@ -25,6 +27,9 @@ app = dash.Dash(
     external_stylesheets=[dbc.themes.BOOTSTRAP],
     suppress_callback_exceptions=True,
 )
+server = app.server
+# Login first: a visitor who is not logged in must never reach any later hook (e.g. the recurring catch-up).
+auth_config = init_auth(server, os.environ)
 
 _TOAST_HIDDEN = {"position": "fixed", "bottom": "20px", "right": "20px",
                  "zIndex": 9999, "display": "none"}
@@ -116,8 +121,10 @@ app.layout = html.Div(
                                 style={"fontWeight": "500"}),
                     dbc.NavLink("Scan Receipt", href="/scan",    active="exact", className="mb-2",
                                 style={"fontWeight": "500"}),
-                    dbc.NavLink("Backup",       href="/backup",  active="exact",
+                    dbc.NavLink("Backup",       href="/backup",  active="exact", className="mb-2",
                                 style={"fontWeight": "500"}),
+                    *([dbc.NavLink("Log out", href="/logout", external_link=True,
+                                   style={"fontWeight": "500"})] if auth_config else []),
                 ],
                 vertical=True,
             ),
@@ -144,8 +151,6 @@ def toggle_tools_drawer(_n, _pathname, is_open):
         return False
     return not is_open
 
-server = app.server
-
 
 @server.before_request
 def _add_due_recurring_expenses():
@@ -154,7 +159,7 @@ def _add_due_recurring_expenses():
     Runs before any callback, so pages never render without them, and it also covers a
     long-running app passing midnight. Cheap after the first call of the day.
     """
-    if request.path == "/healthz":  # liveness probes stay free of data work
+    if request.path in OPEN_PATHS:  # health probes and the login page stay free of data work
         return
     recurring.ensure_generated_today()
 
@@ -166,8 +171,6 @@ def _healthz():
 
 
 if __name__ == "__main__":
-    import os
-
     from expense_tracker_agent.config import run_settings
 
     app.run(**run_settings(os.environ))

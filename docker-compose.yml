@@ -1,7 +1,7 @@
 # App + Caddy (automatic HTTPS). Set DOMAIN in .env, e.g. DOMAIN=myexpenses.duckdns.org
 #
-# DO NOT expose this to the internet until the login (feat/login) is merged: until then the whole
-# app, including delete and export, is open to anyone who can reach the domain. Test on localhost only.
+# Set APP_ENV=production plus APP_USERNAME, APP_PASSWORD_HASH and SECRET_KEY in .env (see
+# scripts/hash_password.py): the app then refuses to start without a login. Without them it is open.
 #
 # First start on Linux: create the data folder yourself and give it to the container user
 # (uid 1000, see Dockerfile). Otherwise Docker creates it as root and the app cannot write its DBs:
