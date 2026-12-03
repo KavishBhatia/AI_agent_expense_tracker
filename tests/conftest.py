@@ -19,6 +19,11 @@ _os.environ["EXPENSE_DB_PATH"] = str(_Path(_TEST_DB_DIR) / "expenses.db")
 _os.environ["TRIPS_DB_PATH"] = str(_Path(_TEST_DB_DIR) / "trips.db")
 _atexit.register(_shutil.rmtree, _TEST_DB_DIR, ignore_errors=True)
 
+# The tests must not depend on the developer's login settings, neither from the shell nor from
+# .env (load_dotenv never overrides a variable that already exists, even an empty one).
+for _name in ("APP_ENV", "APP_USERNAME", "APP_PASSWORD_HASH", "SECRET_KEY"):
+    _os.environ[_name] = ""
+
 _register_page_patcher = _patch("dash.register_page", return_value=None)
 _register_page_patcher.start()
 
@@ -30,3 +35,23 @@ import pytest  # noqa: E402
 def _no_backup_llm_key(monkeypatch):
     """Tests must never call the backup AI (Groq), even if a real key is in the environment."""
     monkeypatch.delenv("GROQ_API_KEY", raising=False)
+
+
+@pytest.fixture
+def real_app():
+    """The real Dash app module (`app.py`), imported without disturbing other tests.
+
+    Dash re-imports every page module when the app is created. Tests that did
+    `from pages.x import ...` at collection time and then `patch("pages.x.name")` would patch the
+    new module object instead of the one their functions belong to. So the page modules that
+    were already imported are put back into sys.modules after the app import.
+    """
+    import importlib
+    import sys
+
+    saved = {k: v for k, v in sys.modules.items() if k == "pages" or k.startswith("pages.")}
+    try:
+        module = importlib.import_module("app")
+    finally:
+        sys.modules.update(saved)
+    return module

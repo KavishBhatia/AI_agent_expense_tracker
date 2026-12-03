@@ -31,16 +31,16 @@ def test_bad_port_is_a_clear_error():
         run_settings({"PORT": "70000"})
 
 
-def test_healthz_is_ok_and_leaks_nothing():
-    import app as app_module
+def test_healthz_is_ok_and_leaks_nothing(real_app):
+    app_module = real_app
     resp = app_module.server.test_client().get("/healthz")
     assert resp.status_code == 200
     assert resp.get_json() == {"status": "ok"}
 
 
-def test_healthz_does_no_application_work(monkeypatch):
+def test_healthz_does_no_application_work(monkeypatch, real_app):
     """A liveness probe must not trigger the recurring catch-up (it writes rows)."""
-    import app as app_module
+    app_module = real_app
     calls = []
     monkeypatch.setattr(app_module.recurring, "ensure_generated_today", lambda *a, **k: calls.append(1))
     client = app_module.server.test_client()

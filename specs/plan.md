@@ -15,7 +15,7 @@ A personal expense tracker: a Dash multi-page web app plus a Google ADK chat age
 - **Setup**: `uv sync --dev`; copy `.env.example` to `.env` and set `GOOGLE_API_KEY`
 - **Run**: `uv run python app.py` (http://localhost:8050); `expense_start.command` / `expense_stop.command` are macOS launchers; settings `HOST`/`PORT`/`APP_DEBUG` (`expense_tracker_agent/config.py`), `GET /healthz`, container via `Dockerfile` + `docker-compose.yml` + `Caddyfile` (one gunicorn worker, data in `/data`)
 - **Test**: `uv run pytest tests/ -v`
-- **Constraints**: local-only, single-user, personal scale
+- **Constraints**: single-user (optional login, can run online), personal scale
 
 ## Project Structure
 
@@ -41,7 +41,9 @@ expense_tracker_agent/
 ├── receipt_scanner.py         # Gemini Vision parse, date normalisation, API error handling
 ├── charts.py                  # KPI stats and Plotly figure builders
 ├── db.py                      # expenses.db access, migrations, merchant normalisation
+├── auth.py                    # login: config, guard, lockout, /login and /logout
 ├── recurring.py               # recurring schedule math, catch-up generation, monthly cost summary
+├── config.py                  # HOST / PORT / APP_DEBUG
 ├── paths.py                   # database locations: project folder, EXPENSE_DB_PATH / TRIPS_DB_PATH overrides
 ├── dates.py                   # parse_csv_date: ISO read year-first, other formats day-first
 ├── csv_io.py                  # CSV decoding (UTF-8/cp1252/Latin-1), delimiter sniffing, parse_amount

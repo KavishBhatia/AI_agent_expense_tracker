@@ -58,8 +58,14 @@ A local, single-user expense tracker with two ways in: a conversational Gemini a
 - The **dashboard hides recurring expenses by default** (KPI cards, every chart and the click-through drill-down), so a rent payment does not dwarf the everyday bars; an "Include recurring expenses" switch (off by default) shows them. Budget progress bars always count recurring spending, and History, the Recurring page and the chat tools always show everything.
 - The page shows the normalised monthly cost of all active items (weekly x 52/12, yearly / 12) next to this month's real spending across all expenses and the part of it that came from recurring items.
 
+### R11 — Login
+- When `APP_USERNAME` and `APP_PASSWORD_HASH` are set the whole web app is closed behind a login page: every page, every Dash callback endpoint and every asset refuse a visitor who is not logged in (pages redirect to `/login`, callback and other non-page requests get 401). Only `/login`, `/logout` and `/healthz` are open.
+- One username and password (stored as a hash made with `scripts/hash_password.py`, never the password), a signed session cookie (HttpOnly, SameSite=Lax, Secure in production, 30 days). Changing the username or password ends all existing sessions. A **Log out** link sits in the tools drawer.
+- Five failed logins from one address lock that address out for 15 minutes; wrong user and wrong password give the same answer. Behind the Caddy proxy (production) the forwarded visitor address is used.
+- With `APP_ENV=production` the app refuses to start without `APP_USERNAME`, `APP_PASSWORD_HASH` and `SECRET_KEY` (at least 32 characters). Without credentials and outside production the app stays open, as on the laptop.
+
 ## Constraints
-- Local-only, single-user, personal scale (hundreds to low thousands of rows).
+- Single-user, personal scale (hundreds to low thousands of rows).
 - Python >=3.11, managed with `uv`; `GOOGLE_API_KEY` is required for the agent, categoriser fallback and receipt scan; `GROQ_API_KEY` is optional (backup AI). `.env` is loaded by `app.py`.
 
 ## Out of Scope
