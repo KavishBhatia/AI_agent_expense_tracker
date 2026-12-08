@@ -4,7 +4,7 @@ from datetime import date as _date
 
 import dash
 import dash_bootstrap_components as dbc
-from dash import Input, Output, State, callback, dcc, html
+from dash import Input, Output, State, callback, clientside_callback, dcc, html
 
 from expense_tracker_agent import agent_bridge, fallback
 from expense_tracker_agent.db import fetch_expenses
@@ -34,29 +34,43 @@ _TYPING_INDICATOR = html.Div(
 )
 
 
+# Runs in the browser after the chat changes: show the newest message at the bottom of the box.
+SCROLL_JS = """
+function(children) {
+    var box = document.getElementById('chat-history');
+    if (!box) { return window.dash_clientside.no_update; }
+    if (!box.dataset.watching) {
+        // remember whether the user scrolled up to read, so a refresh does not pull them down
+        box.dataset.watching = '1';
+        box.dataset.atBottom = '1';
+        box.addEventListener('scroll', function () {
+            var near = box.scrollHeight - box.scrollTop - box.clientHeight < 40;
+            box.dataset.atBottom = near ? '1' : '0';
+        });
+    }
+    // a message you just sent (typing indicator shown) always scrolls down
+    var justSent = box.querySelector('.typing-indicator') !== null;
+    if (box.dataset.atBottom === '1' || justSent) {
+        setTimeout(function () { box.scrollTop = box.scrollHeight; }, 50);
+    }
+    return window.dash_clientside.no_update;
+}
+"""
+
+clientside_callback(
+    SCROLL_JS,
+    Output("chat-scroll-sink", "data"),
+    Input("chat-history", "children"),
+)
+
+
 def layout():
     return dbc.Row([
         # Left: chat panel
         dbc.Col([
             html.H5("Chat with your expense agent", className="mb-3"),
-            html.Div(id="chat-history", style={
-                "height": "380px", "overflowY": "auto",
-                "border": "1px solid #e9ecef", "borderRadius": "8px",
-                "padding": "12px", "background": "#fafafa",
-                "marginBottom": "12px",
-            }),
+            html.Div(id="chat-history", className="chat-history"),
             dbc.Row([
-                dbc.Col([
-                    html.Label("Date", className="small text-muted mb-1"),
-                    dcc.DatePickerSingle(
-                        id="expense-date-picker",
-                        date=_date.today().isoformat(),
-                        display_format="DD MMM YYYY",
-                        placeholder="Today",
-                        clearable=True,
-                        style={"width": "100%"},
-                    ),
-                ], md=4),
                 dbc.Col([
                     html.Label("Message", className="small text-muted mb-1"),
                     dbc.InputGroup([
@@ -68,8 +82,20 @@ def layout():
                         ),
                         dbc.Button("Send", id="chat-send", color="primary", n_clicks=0),
                     ]),
-                ], md=8),
+                ], md=8, className="order-md-2 mb-2 mb-md-0"),
+                dbc.Col([
+                    html.Label("Date", className="small text-muted mb-1"),
+                    dcc.DatePickerSingle(
+                        id="expense-date-picker",
+                        date=_date.today().isoformat(),
+                        display_format="DD MMM YYYY",
+                        placeholder="Today",
+                        clearable=True,
+                        style={"width": "100%"},
+                    ),
+                ], md=4, className="order-md-1"),
             ]),
+            dcc.Store(id="chat-scroll-sink"),
             dcc.Store(id="chat-messages", data=[]),
             dcc.Store(id="pending-chat-store", data={"status": "idle"}),
         ], md=7),
