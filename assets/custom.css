@@ -61,3 +61,72 @@ body {
 .app-navbar {
     background-color: #0f766e !important;
 }
+
+/* History on phones: each transaction row becomes a small card, so nothing needs side-scrolling.
+   Same cells and controls as on the laptop; only the layout changes. */
+@media (max-width: 767.98px) {
+    .hist-table thead {
+        display: none;
+    }
+
+    .hist-table tr {
+        display: grid;
+        grid-template-columns: 1fr 96px;
+        grid-template-areas:
+            "store amount"
+            "desc desc"
+            "date date"
+            "cat actions";
+        gap: 2px 12px;
+        align-items: center;
+        padding: 10px 4px;
+        border-bottom: 1px solid #dee2e6;
+    }
+
+    .hist-table td {
+        display: block;
+        padding: 0;
+        border: 0;
+        box-shadow: none;
+    }
+
+    .hist-table .hist-store {
+        grid-area: store;
+        font-weight: 600;
+    }
+
+    .hist-table .hist-amount {
+        grid-area: amount;
+        text-align: right;
+    }
+
+    .hist-table .hist-desc {
+        grid-area: desc;
+    }
+
+    .hist-table .hist-date {
+        grid-area: date;
+    }
+
+    .hist-table .hist-cat {
+        grid-area: cat;
+        margin-top: 6px;
+    }
+
+    .hist-table .hist-cat select {
+        width: 100%;
+        min-width: 0 !important;
+    }
+
+    .hist-table .hist-actions {
+        grid-area: actions;
+        margin-top: 6px;
+    }
+
+    .hist-table .hist-actions .btn {
+        font-size: 1.4rem !important;
+        min-width: 44px;
+        min-height: 40px;
+        padding: 0 !important;
+    }
+}
