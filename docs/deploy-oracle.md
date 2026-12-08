@@ -190,7 +190,7 @@ EOF
 chmod +x ~/expenseai_backup.sh
 ~/expenseai_backup.sh                      # run once by hand first
 crontab -e                                 # add exactly this one line:
-# 0 2 * * * $HOME/expenseai_backup.sh >> $HOME/backup-cron.log 2>&1
+0 2 * * * $HOME/expenseai_backup.sh >> $HOME/backup-cron.log 2>&1
 crontab -l                                 # confirm it is listed
 ```
 
