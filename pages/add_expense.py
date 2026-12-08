@@ -64,6 +64,29 @@ clientside_callback(
 )
 
 
+def _fmt_date(iso):
+    try:
+        y, m, d = iso.split("-")
+        return f"{d}/{m}/{y}"
+    except Exception:
+        return iso
+
+
+def _recent_list():
+    """The eight newest expenses, shown next to the chat (also when the page opens)."""
+    recent = fetch_expenses()[-8:][::-1]
+    items = [
+        dbc.ListGroupItem([
+            html.Span(r["description"], className="fw-semibold"),
+            html.Span(f" — €{r['amount']:.2f}", className="text-muted"),
+            html.Br(),
+            html.Small(f"{_fmt_date(r['date'])} · {r['category']}", className="text-muted"),
+        ])
+        for r in recent
+    ]
+    return dbc.ListGroup(items) if items else html.P("No expenses yet.", className="text-muted")
+
+
 def layout():
     return dbc.Row([
         # Left: chat panel
@@ -103,8 +126,8 @@ def layout():
         # Right: recent expenses
         dbc.Col([
             html.H5("Recent expenses", className="mb-3"),
-            html.Div(id="recent-expenses-list"),
-        ], md=5),
+            html.Div(_recent_list(), id="recent-expenses-list"),
+        ], md=5, className="mt-4 mt-md-0"),
     ])
 
 
@@ -198,23 +221,6 @@ def handle_chat_response(pending, messages):
 
     bubbles = [_bubble(m["text"], m["role"] == "user") for m in updated_messages]
 
-    def _fmt(iso):
-        try:
-            y, m, d = iso.split("-")
-            return f"{d}/{m}/{y}"
-        except Exception:
-            return iso
-
-    recent = fetch_expenses()[-8:][::-1]
-    recent_items = [
-        dbc.ListGroupItem([
-            html.Span(r["description"], className="fw-semibold"),
-            html.Span(f" — €{r['amount']:.2f}", className="text-muted"),
-            html.Br(),
-            html.Small(f"{_fmt(r['date'])} · {r['category']}", className="text-muted"),
-        ])
-        for r in recent
-    ]
-    recent_list = dbc.ListGroup(recent_items) if recent_items else html.P("No expenses yet.", className="text-muted")
+    recent_list = _recent_list()
 
     return bubbles, updated_messages, recent_list, {"status": "idle"}, False, False
