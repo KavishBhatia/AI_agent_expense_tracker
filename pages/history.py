@@ -214,11 +214,20 @@ layout = html.Div([
             dbc.Col([
                 html.Label("Category", className="small text-muted mb-1"),
                 dbc.Select(id="history-filter-cat", options=_CAT_OPTIONS, value="Groceries"),
-            ], md=3),
+            ], xs=5, md=3),
             dbc.Col([
                 html.Label("Show", htmlFor="history-filter-kind", className="small text-muted mb-1"),
                 dbc.Select(id="history-filter-kind", options=_KIND_OPTIONS, value="all"),
-            ], md=3),
+            ], xs=5, md=3),
+            # Phones: the search box hides behind this icon (it is always visible on a laptop)
+            dbc.Col(
+                dbc.Button(
+                    [html.Span("🔍", **{"aria-hidden": "true"}), html.Span("Search", className="visually-hidden")],
+                    id="history-search-toggle", color="outline-secondary", n_clicks=0,
+                    title="Search", className="w-100",
+                ),
+                xs=2, className="d-md-none d-flex align-items-end",
+            ),
             dbc.Col([
                 html.Label("Search", className="small text-muted mb-1"),
                 dbc.Input(
@@ -227,7 +236,7 @@ layout = html.Div([
                     type="text",
                     debounce=False,
                 ),
-            ], md=6),
+            ], id="history-search-col", xs=12, md=6, className="d-none d-md-block mt-2 mt-md-0"),
         ], className="mb-3"),
         dbc.Row([
             dbc.Col(html.Div(id="history-results-count", className="text-muted small")),
@@ -259,6 +268,22 @@ layout = html.Div([
 
 
 # ── Callbacks ─────────────────────────────────────────────────────────────────
+
+
+@callback(
+    Output("history-search-col", "className"),
+    Output("history-search-toggle", "color"),
+    Input("history-search-toggle", "n_clicks"),
+    Input("history-search", "value"),
+)
+def toggle_search(n_clicks, value):
+    """Phones: the icon opens and closes the search box. It stays highlighted while a search
+    term filters the list, so a hidden box never leaves you wondering why rows are missing."""
+    is_open = (n_clicks or 0) % 2 == 1
+    active = bool((value or "").strip())
+    box = "mt-2 mt-md-0" if is_open else "d-none d-md-block mt-2 mt-md-0"
+    return box, "primary" if active else "outline-secondary"
+
 
 @callback(
     Output("history-stat-cards", "children"),
