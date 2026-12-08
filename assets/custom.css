@@ -30,3 +30,28 @@ body {
     0%, 60%, 100% { transform: translateY(0); opacity: 0.4; }
     30% { transform: translateY(-6px); opacity: 1; }
 }
+
+/* Add Expense chat box (was an inline 380px style, which a phone cannot override) */
+.chat-history {
+    height: 380px;
+    overflow-y: auto;
+    border: 1px solid #e9ecef;
+    border-radius: 8px;
+    padding: 12px;
+    background: #fafafa;
+    margin-bottom: 12px;
+}
+
+/* Phones: the chat box follows the screen height so the message field stays in view,
+   and 16px input text stops iOS zooming into the field */
+@media (max-width: 767.98px) {
+    .chat-history {
+        height: 38vh;
+        height: 38dvh;
+        min-height: 160px;
+    }
+
+    input, select, textarea, .form-control {
+        font-size: 16px;
+    }
+}
