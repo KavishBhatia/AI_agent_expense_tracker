@@ -342,8 +342,8 @@ def update_table(category: str, keyword: str, _deleted, _cat_updated, _expense_u
             ])),
             html.Tbody([
                 html.Tr([
-                    html.Td(_fmt(r["date"]), className="text-muted small"),
-                    html.Td(r.get("merchant") or "—"),
+                    html.Td(_fmt(r["date"]), className="text-muted small hist-date"),
+                    html.Td(r.get("merchant") or "—", className="hist-store"),
                     html.Td(
                         dbc.Select(
                             id={"type": "hist-cat-select", "index": r["id"]},
@@ -351,14 +351,15 @@ def update_table(category: str, keyword: str, _deleted, _cat_updated, _expense_u
                             value=r["category"],
                             size="sm",
                             style={"fontSize": "12px", "minWidth": "150px"},
-                        )
+                        ),
+                        className="hist-cat",
                     ),
-                    html.Td(f"€{r['amount']:.2f}", className="fw-semibold text-end"),
+                    html.Td(f"€{r['amount']:.2f}", className="fw-semibold text-end hist-amount"),
                     html.Td([
                         r["description"],
                         *([dbc.Badge("recurring", color="info", className="ms-2")]
                           if r.get("source") == "recurring" else []),
-                    ], className="text-muted small"),
+                    ], className="text-muted small hist-desc"),
                     html.Td([
                         dbc.Button("✎", id={"type": "edit-expense", "index": r["id"]},
                                    size="sm", color="link", title="Edit expense",
@@ -366,12 +367,12 @@ def update_table(category: str, keyword: str, _deleted, _cat_updated, _expense_u
                         dbc.Button("×", id={"type": "del-expense", "index": r["id"]},
                                    size="sm", color="link", title="Delete expense",
                                    style={"color": "#dc3545", "padding": "0 4px", "lineHeight": "1"}),
-                    ], className="text-center text-nowrap"),
+                    ], className="text-center text-nowrap hist-actions"),
                 ])
                 for r in page_rows
             ]),
         ],
-        hover=True, responsive=True, size="sm", className="mb-0",
+        hover=True, responsive=True, size="sm", className="mb-0 hist-table",
     )
     return count_text, table, page_info, page <= 1, page >= total_pages
 
