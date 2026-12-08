@@ -52,13 +52,15 @@ expense_tracker_agent/
 ├── fallback.py                # save_offline: backup AI -> offline rules -> duplicate check -> save + flag
 └── trip_db.py                 # trips.db access
 scripts/
-├── backup_db.py               # local + Google Drive backup (--auth, --local)
+├── backup_db.py               # local + Google Drive backup (--auth, --local); EXPENSE_BACKUP_DIR/_LOG, EXPENSE_CONFIG_DIR overrides
+├── hash_password.py           # APP_PASSWORD_HASH + SECRET_KEY for .env
 └── install_backup_schedule.sh / uninstall_backup_schedule.sh
 tests/                         # test_db, test_tools, test_trip_db, test_receipt_scanner,
                                # test_agent, test_agent_bridge, test_history, test_charts,
                                # test_fallback_parser, test_categoriser, test_dates, test_offline_rules,
                                # test_backup_llm, test_fallback, test_db_sources, test_history_recheck, test_csv_io,
                                # test_recurring, test_pages_recurring
+docs/deploy-oracle.md             # server guide: Oracle VM, HTTPS, backups, restore, updates
 docs/superpowers/{specs,plans}/ # design docs for v2, history page, categoriser, trips
 ```
 
