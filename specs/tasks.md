@@ -66,4 +66,6 @@
 - [ ] One test restore from a backup on the server (deploy guide, section 8)
 - [x] Documentation refresh: deploy guide lessons, security and operations, phone usage
 - [x] Apple Pay shortcut: token-protected `POST /api/expense` that reuses the chat pipeline (`docs/ios-shortcut.md`)
-- [ ] Build and test the Shortcut on the phone; test restore on the server
+- [x] Restore tested on the server (check, swap with a `pre-restore` copy, app verified); deploy guide section 8 corrected (`sudo`, placeholder, what a restore loses)
+- [x] Shortcut endpoint live and answering `added` from curl
+- [ ] Real Apple Pay payment through the Shortcut on the phone; update `docs/ios-shortcut.md` with the working Shortcut (name prompt, amount format)
