@@ -34,9 +34,11 @@ def _make_mock_runner(run_async_fn):
 class TestAgentBridgeSessionReset(unittest.TestCase):
     def setUp(self):
         bridge._runner = None
+        bridge._once_runner = None
 
     def tearDown(self):
         bridge._runner = None
+        bridge._once_runner = None
 
     def test_runner_reset_to_none_on_exception(self):
         """When run_async raises, _runner must be reset to None to prevent stale session replay."""
@@ -78,9 +80,11 @@ class TestAgentBridgeSessionReset(unittest.TestCase):
 class TestAgentBridgeMessages(unittest.TestCase):
     def setUp(self):
         bridge._runner = None
+        bridge._once_runner = None
 
     def tearDown(self):
         bridge._runner = None
+        bridge._once_runner = None
 
     @staticmethod
     def _events(*events):
@@ -141,9 +145,11 @@ class TestAgentBridgeMessages(unittest.TestCase):
 class TestAgentBridgeSession(unittest.TestCase):
     def setUp(self):
         bridge._runner = None
+        bridge._once_runner = None
 
     def tearDown(self):
         bridge._runner = None
+        bridge._once_runner = None
 
     def test_creates_session_when_missing(self):
         import asyncio
@@ -237,9 +243,11 @@ class TestChatOnce(unittest.TestCase):
 
     def setUp(self):
         bridge._runner = None
+        bridge._once_runner = None
 
     def tearDown(self):
         bridge._runner = None
+        bridge._once_runner = None
 
     def _run(self, text="Added."):
         seen = []
@@ -291,9 +299,11 @@ class TestChatOnce(unittest.TestCase):
 class TestChatOnceTimeout(unittest.TestCase):
     def setUp(self):
         bridge._runner = None
+        bridge._once_runner = None
 
     def tearDown(self):
         bridge._runner = None
+        bridge._once_runner = None
 
     def _runner(self, run_async):
         ss = MagicMock()
@@ -336,9 +346,11 @@ class TestChatOnceTimeout(unittest.TestCase):
 class TestChatOnceEdgeCases(unittest.TestCase):
     def setUp(self):
         bridge._runner = None
+        bridge._once_runner = None
 
     def tearDown(self):
         bridge._runner = None
+        bridge._once_runner = None
 
     def test_chat_once_can_run_while_the_caller_holds_the_exclusive_lock(self):
         runner, ss = _make_mock_runner(_succeeding_run_async("ok"))
@@ -399,3 +411,35 @@ class TestChatOnceEdgeCases(unittest.TestCase):
             time.sleep(1.0)  # the old run ends
             runner.run_async = _succeeding_run_async("ok")
             self.assertEqual(bridge.chat_once("7 beer", timeout=2), "ok")
+
+
+class TestWhichAgentRuns(unittest.TestCase):
+    def setUp(self):
+        bridge._runner = None
+        bridge._once_runner = None
+
+    def tearDown(self):
+        bridge._runner = None
+        bridge._once_runner = None
+
+    def _agents_used(self, call):
+        agents = []
+
+        def make_runner(agent, app_name, session_service):
+            agents.append(agent)
+            runner, _ss = _make_mock_runner(_succeeding_run_async("ok"))
+            runner.session_service.create_session = AsyncMock()
+            runner.session_service.delete_session = AsyncMock()
+            return runner
+
+        with patch("expense_tracker_agent.agent_bridge.Runner", side_effect=make_runner):
+            call()
+        return agents
+
+    def test_chat_uses_the_full_agent(self):
+        from expense_tracker_agent.agent import root_agent
+        self.assertEqual(self._agents_used(lambda: bridge.chat("5 beer")), [root_agent])
+
+    def test_chat_once_uses_the_add_only_agent(self):
+        from expense_tracker_agent.agent import shortcut_agent
+        self.assertEqual(self._agents_used(lambda: bridge.chat_once("5 beer", timeout=2)), [shortcut_agent])

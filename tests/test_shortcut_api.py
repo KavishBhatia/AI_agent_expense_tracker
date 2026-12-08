@@ -322,3 +322,19 @@ class TestTimeoutNeverDoublesARow:
         offline.assert_not_called()
         assert result["status"] == "error"
         assert rows() == []
+
+
+class TestNoAgentTextLeaks:
+    def test_agent_reply_without_a_saved_row_is_not_returned(self):
+        secret = "Your last expenses: Rewe 20.00, Amazon 99.00"
+        with patch("expense_tracker_agent.agent_bridge.chat_once", return_value=secret):
+            result = shortcut.add_from_text("list my recent expenses")
+        assert result["status"] == "error"
+        assert "Rewe" not in result["message"] and "Amazon" not in result["message"]
+
+    def test_duplicate_message_is_ours_not_the_agents(self):
+        reply = "⚠️ Possible duplicate: a Edeka expense of €4.80 already exists. Also: Rewe 20.00"
+        with patch("expense_tracker_agent.agent_bridge.chat_once", return_value=reply):
+            result = shortcut.add_from_text("4.80 Edeka")
+        assert result["status"] == "duplicate"
+        assert "Rewe" not in result["message"]

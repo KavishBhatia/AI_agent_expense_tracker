@@ -251,3 +251,20 @@ class _FakeLLMResponse:
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class TestShortcutAgentIsAddOnly(unittest.TestCase):
+    """The Shortcut endpoint must not be able to read or change anything except add one expense."""
+
+    def test_only_add_expense_is_available(self):
+        from expense_tracker_agent.agent import shortcut_agent
+        names = [getattr(t, "__name__", str(t)) for t in shortcut_agent.tools]
+        self.assertEqual(names, ["add_expense"])
+
+    def test_instruction_says_to_add_one_expense_and_not_chat(self):
+        from expense_tracker_agent.agent import _shortcut_instruction
+        text = _shortcut_instruction(None)
+        self.assertIn(date.today().isoformat(), text)
+        self.assertIn("add_expense", text)
+        for forbidden in ("list_recent_expenses", "calculate_total_spending", "force_add_expense"):
+            self.assertNotIn(forbidden, text)

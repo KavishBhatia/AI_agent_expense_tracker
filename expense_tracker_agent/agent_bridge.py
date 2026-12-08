@@ -8,7 +8,7 @@ from typing import Optional
 from google.adk.runners import Runner
 from google.adk.sessions import InMemorySessionService
 
-from expense_tracker_agent.agent import root_agent
+from expense_tracker_agent.agent import root_agent, shortcut_agent
 
 _APP_NAME = "expense_tracker_dash"
 _USER_ID = "dash_user"
@@ -16,6 +16,7 @@ _SESSION_ID = "dash_session"
 
 _loop: Optional[asyncio.AbstractEventLoop] = None
 _runner: Optional[Runner] = None
+_once_runner: Optional[Runner] = None  # add-only agent for the Shortcut endpoint
 _lock = threading.RLock()  # re-entrant: the Shortcut pipeline holds it around chat_once
 
 
@@ -40,6 +41,17 @@ def _get_loop() -> asyncio.AbstractEventLoop:
     return _loop
 
 
+def _get_once_runner() -> Runner:
+    global _once_runner
+    if _once_runner is None:
+        _once_runner = Runner(
+            agent=shortcut_agent,
+            app_name=_APP_NAME,
+            session_service=InMemorySessionService(),
+        )
+    return _once_runner
+
+
 async def _ensure_session(runner: Runner, session_id: str = _SESSION_ID) -> None:
     existing = await runner.session_service.get_session(
         app_name=_APP_NAME, user_id=_USER_ID, session_id=session_id
@@ -50,9 +62,9 @@ async def _ensure_session(runner: Runner, session_id: str = _SESSION_ID) -> None
         )
 
 
-async def _send_message(message: str, session_id: str = _SESSION_ID) -> str:
+async def _send_message(message: str, session_id: str = _SESSION_ID, once: bool = False) -> str:
     from google.genai.types import Content, Part
-    runner = _get_runner()
+    runner = _get_once_runner() if once else _get_runner()
     await _ensure_session(runner, session_id)
     content = Content(role="user", parts=[Part(text=message)])
     response_text = ""
@@ -67,8 +79,11 @@ async def _send_message(message: str, session_id: str = _SESSION_ID) -> str:
                     if hasattr(part, "text") and part.text:
                         response_text += part.text
     except Exception:
-        global _runner
-        _runner = None  # discard session with stale unresponded message
+        global _runner, _once_runner
+        if once:
+            _once_runner = None
+        else:
+            _runner = None  # discard session with stale unresponded message
         raise
     return response_text or "Done."
 
@@ -80,9 +95,9 @@ class AgentStillRunning(RuntimeError):
 async def _send_once(message: str) -> str:
     """One conversation in its own session, removed afterwards, so it never mixes with the chat."""
     session_id = f"once_{uuid.uuid4().hex}"
-    runner = _get_runner()
+    runner = _get_once_runner()
     try:
-        return await _send_message(message, session_id)
+        return await _send_message(message, session_id, once=True)
     finally:
         try:
             await runner.session_service.delete_session(

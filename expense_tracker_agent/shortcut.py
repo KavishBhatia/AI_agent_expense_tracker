@@ -75,9 +75,11 @@ def _add_from_text_exclusive(text: str, date: Optional[str]) -> dict:
     if new_rows:
         relabel_source([r["id"] for r in new_rows], _GEMINI_SOURCE, SOURCE_APPLE_PAY)
         return {"status": "added", "message": "Added: " + "; ".join(_fmt(r) for r in new_rows)}
+    # Never pass the agent's own words on: they could contain data it should not reveal.
     if "Possible duplicate" in reply:
-        return {"status": "duplicate", "message": reply}
-    return {"status": "error", "message": reply or "Nothing was saved."}
+        return {"status": "duplicate",
+                "message": "Possible duplicate: same date, merchant and amount already exist. Nothing was saved."}
+    return {"status": "error", "message": "No expense was added. Send an amount and a description."}
 
 
 def _bearer_token() -> str:
