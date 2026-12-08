@@ -116,3 +116,40 @@ class TestScrollKeepsYourPlace:
         js = add_expense.SCROLL_JS
         assert "addEventListener('scroll'" in js      # remembers whether you scrolled up
         assert "typing-indicator" in js               # a message you just sent always scrolls
+
+
+class TestRecentExpensesOnPageLoad:
+    def setup_method(self):
+        from expense_tracker_agent import db
+        with db._conn() as conn:
+            conn.execute("DELETE FROM expenses")
+
+    def _text(self, node):
+        parts = []
+        for n in walk(node):
+            ch = getattr(n, "children", None)
+            if isinstance(ch, str):
+                parts.append(ch)
+        return " ".join(parts)
+
+    def test_recent_list_is_filled_when_the_page_opens(self):
+        from expense_tracker_agent import db
+        db.insert_expense(4.8, "Groceries", "Milk", "Edeka", "2026-12-01")
+        text = self._text(find(layout(), "recent-expenses-list"))
+        assert "Milk" in text and "4.80" in text
+
+    def test_recent_list_says_so_when_there_are_no_expenses(self):
+        assert "No expenses yet" in self._text(find(layout(), "recent-expenses-list"))
+
+    def test_page_load_list_and_reply_list_show_the_same_thing(self):
+        from expense_tracker_agent import db
+        from pages import add_expense
+        db.insert_expense(4.8, "Groceries", "Milk", "Edeka", "2026-12-01")
+        assert repr(add_expense._recent_list()) == repr(find(layout(), "recent-expenses-list").children)
+
+
+class TestSpacingOnPhones:
+    def test_recent_expenses_column_has_space_above_it_on_phones_only(self):
+        root = layout()
+        col = column_containing(root, "recent-expenses-list")
+        assert "mt-4" in col.className and "mt-md-0" in col.className
