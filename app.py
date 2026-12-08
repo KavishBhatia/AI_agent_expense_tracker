@@ -139,6 +139,20 @@ app.layout = html.Div(
 
 
 @callback(
+    Output("navbar-collapse", "is_open"),
+    Input("navbar-toggler", "n_clicks"),
+    Input("_pages_location", "pathname"),
+    State("navbar-collapse", "is_open"),
+    prevent_initial_call=True,
+)
+def toggle_navbar(_n, _pathname, is_open):
+    """Phone menu: the hamburger opens/closes the collapsed navbar, and a page change closes it."""
+    if dash.callback_context.triggered_id == "_pages_location":
+        return False
+    return not is_open
+
+
+@callback(
     Output("tools-offcanvas", "is_open"),
     Input("tools-drawer-btn", "n_clicks"),
     Input("_pages_location", "pathname"),
