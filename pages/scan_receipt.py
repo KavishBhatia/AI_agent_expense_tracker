@@ -293,6 +293,13 @@ def save_receipt(n_clicks, edit_data, parsed_data):
                 dash.no_update,
             )
         total_val = float(data.get("total") or 0)
+        if not total_val > 0 or total_val == float("inf"):
+            return (
+                dbc.Alert("The receipt total must be above 0. Please correct it before saving.",
+                          color="warning", dismissable=True),
+                dash.no_update,
+                dash.no_update,
+            )
         items = data.get("items") or []
 
         item_cats = [str(item.get("category") or "Miscellaneous") for item in items]

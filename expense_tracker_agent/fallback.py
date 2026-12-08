@@ -1,5 +1,6 @@
 """Save a chat expense without Gemini: backup model (Groq) first, then offline rules."""
 import logging
+from datetime import date as _date
 from dataclasses import replace
 from typing import Optional
 
@@ -37,6 +38,11 @@ def save_offline(text: str, selected_date: Optional[str] = None) -> tuple[str, b
     """
     text = (text or "").strip()
     date_override = (selected_date or "")[:10] or None
+    if date_override:
+        try:
+            _date.fromisoformat(date_override)
+        except ValueError:
+            date_override = None        # not a real date: use the text's own date, else today
 
     parsed = None
     reason = None
@@ -68,14 +74,17 @@ def save_offline(text: str, selected_date: Optional[str] = None) -> tuple[str, b
             False,
         )
 
-    insert_expense(
-        amount=parsed.amount,
-        category=parsed.category,
-        description=parsed.description,
-        merchant=parsed.merchant,
-        date=parsed.date,
-        source=source,
-    )
+    try:
+        insert_expense(
+            amount=parsed.amount,
+            category=parsed.category,
+            description=parsed.description,
+            merchant=parsed.merchant,
+            date=parsed.date,
+            source=source,
+        )
+    except ValueError as exc:       # e.g. an amount of 0 or an impossible date in the text
+        return f"{_PREFIX} I could not save that expense: {exc}. Nothing was saved.", False
     how = (f"the backup AI ({backup_llm.PROVIDER_NAME})" if source == SOURCE_BACKUP_AI
            else "offline rules (no AI)")
     return (

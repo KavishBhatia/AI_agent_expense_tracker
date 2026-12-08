@@ -76,11 +76,11 @@ class TestAddExpense(BaseToolsTest):
         self.assertIn("2026-06-03", result)
 
     def test_defaults_date_to_today(self):
-        result = add_expense(10.0, "lunch", "Food")
+        result = add_expense(10.0, "lunch", "Food & Dining")
         self.assertIn(date.today().isoformat(), result)
 
     def test_persists_to_db(self):
-        add_expense(10.0, "coffee", "Food", merchant="Mensa")
+        add_expense(10.0, "coffee", "Food & Dining", merchant="Mensa")
         from expense_tracker_agent.db import fetch_expenses
         rows = fetch_expenses()
         self.assertEqual(len(rows), 1)
@@ -94,9 +94,9 @@ class TestAddExpense(BaseToolsTest):
 class TestCalculateTotalSpending(BaseToolsTest):
     def setUp(self):
         super().setUp()
-        add_expense(10.0, "a", "Food", date="2026-05-01")
-        add_expense(20.0, "b", "Food", date="2026-06-01")
-        add_expense(30.0, "c", "Food", date="2026-06-15")
+        add_expense(10.0, "a", "Food & Dining", date="2026-05-01")
+        add_expense(20.0, "b", "Food & Dining", date="2026-06-01")
+        add_expense(30.0, "c", "Food & Dining", date="2026-06-15")
 
     def test_total_no_filter_sums_all(self):
         result = calculate_total_spending()
@@ -122,13 +122,13 @@ class TestCalculateTotalSpending(BaseToolsTest):
 class TestGetSpendingByCategory(BaseToolsTest):
     def setUp(self):
         super().setUp()
-        add_expense(10.0, "a", "Food", date="2026-05-01")
-        add_expense(20.0, "b", "Food", date="2026-06-01")
+        add_expense(10.0, "a", "Food & Dining", date="2026-05-01")
+        add_expense(20.0, "b", "Food & Dining", date="2026-06-01")
         add_expense(15.0, "c", "Commute", date="2026-06-01")
 
     def test_category_report_no_filter(self):
         result = get_spending_by_category()
-        self.assertIn("Food", result)
+        self.assertIn("Food & Dining", result)
         self.assertIn("Commute", result)
 
     def test_category_report_start_date_excludes_earlier(self):
@@ -137,7 +137,7 @@ class TestGetSpendingByCategory(BaseToolsTest):
 
     def test_category_report_end_date(self):
         result = get_spending_by_category(end_date="2026-05-31")
-        self.assertIn("Food", result)
+        self.assertIn("Food & Dining", result)
         self.assertNotIn("Commute", result)
 
 
@@ -148,9 +148,9 @@ class TestGetSpendingByCategory(BaseToolsTest):
 class TestListRecentExpenses(BaseToolsTest):
     def setUp(self):
         super().setUp()
-        add_expense(10.0, "lunch", "Food", date="2026-06-01")
+        add_expense(10.0, "lunch", "Food & Dining", date="2026-06-01")
         add_expense(20.0, "taxi", "Commute", date="2026-06-02")
-        add_expense(30.0, "dinner", "Food", date="2026-06-03")
+        add_expense(30.0, "dinner", "Food & Dining", date="2026-06-03")
 
     def test_list_no_filter_returns_all(self):
         result = list_recent_expenses(count=10)
@@ -159,13 +159,13 @@ class TestListRecentExpenses(BaseToolsTest):
         self.assertIn("dinner", result)
 
     def test_list_category_filter_excludes_others(self):
-        result = list_recent_expenses(count=10, category="Food")
+        result = list_recent_expenses(count=10, category="Food & Dining")
         self.assertIn("lunch", result)
         self.assertIn("dinner", result)
         self.assertNotIn("taxi", result)
 
     def test_list_category_filter_case_insensitive(self):
-        result = list_recent_expenses(count=10, category="food")
+        result = list_recent_expenses(count=10, category="food & dining")
         self.assertIn("lunch", result)
         self.assertNotIn("taxi", result)
 

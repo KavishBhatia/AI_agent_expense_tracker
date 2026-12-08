@@ -7,6 +7,7 @@ from expense_tracker_agent.db import (
     fetch_expense_items,
     fetch_expenses,
     find_parent_expense,
+    validate_expense_fields,
     init_db,
     insert_expense,
     insert_expense_item,
@@ -59,6 +60,10 @@ def add_expense(
         duplicate warning if an identical expense already exists.
     """
     resolved_date = date or _date.today().isoformat()
+    try:
+        validate_expense_fields(amount, category, resolved_date)
+    except ValueError as exc:
+        return f"Error: not saved — {exc}."
     canonical = normalize_merchant(merchant)
     if canonical and expense_exists(resolved_date, canonical, amount):
         return (
@@ -99,6 +104,10 @@ def force_add_expense(
         A confirmation message including the assigned expense id.
     """
     resolved_date = date or _date.today().isoformat()
+    try:
+        validate_expense_fields(amount, category, resolved_date)
+    except ValueError as exc:
+        return f"Error: not saved — {exc}."
     eid = insert_expense(
         amount=amount,
         category=category,
@@ -131,6 +140,10 @@ def add_expense_item(
     existing_ids = {e["id"] for e in fetch_expenses()}
     if parent_id not in existing_ids:
         return f"Error: expense #{parent_id} not found."
+    try:
+        validate_expense_fields(amount, category)
+    except ValueError as exc:
+        return f"Error: not saved — {exc}."
     iid = insert_expense_item(parent_id, amount, description, category)
     return f"Added item #{iid}: {description} — €{amount:.2f} [{category}] under expense #{parent_id}"
 
@@ -184,6 +197,10 @@ def import_csv_row(date: str, amount: float, merchant: str, category: str = "Mis
     Returns:
         'Imported' or 'Skipped (duplicate)' message.
     """
+    try:
+        validate_expense_fields(amount, category, date)
+    except ValueError as exc:
+        return f"Error: not imported — {exc}."
     if expense_exists(date, merchant, amount):
         return f"Skipped (duplicate): {merchant} €{amount:.2f} on {date}"
     insert_expense(
