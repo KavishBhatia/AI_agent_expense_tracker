@@ -13,6 +13,10 @@ services:
     environment:
       EXPENSE_DB_PATH: /data/expenses.db
       TRIPS_DB_PATH: /data/trips.db
+      # Backups, their log and the Google Drive credentials/token live in the data folder too
+      EXPENSE_BACKUP_DIR: /data/backups
+      EXPENSE_BACKUP_LOG: /data/backup.log
+      EXPENSE_CONFIG_DIR: /data/config
     volumes:
       - ./data:/data
     restart: unless-stopped

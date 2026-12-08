@@ -73,6 +73,38 @@ class TestModuleImportIsSideEffectSafe(unittest.TestCase):
         self.assertTrue(str(backup.CONFIG_DIR).startswith(_FAKE_HOME))
 
 
+class TestBackupLocations(unittest.TestCase):
+    """The server runs the script in a Linux container: every location can be moved by env var."""
+
+    def test_env_overrides_for_backup_dir_log_and_config(self):
+        base = Path(_FAKE_HOME) / "server"
+        module = _load_backup_module({"EXPENSE_BACKUP_DIR": str(base / "backups"),
+                                      "EXPENSE_BACKUP_LOG": str(base / "logs" / "backup.log"),
+                                      "EXPENSE_CONFIG_DIR": str(base / "config")})
+        self.assertEqual(module.BACKUP_DIR, (base / "backups").resolve())
+        self.assertEqual(module.LOG_FILE, (base / "logs" / "backup.log").resolve())
+        self.assertEqual(module.CONFIG_DIR, (base / "config").resolve())
+        self.assertEqual(module.TOKEN_PATH, (base / "config").resolve() / "gdrive_token.json")
+        self.assertEqual(module.CREDENTIALS_PATH, (base / "config").resolve() / "credentials.json")
+
+    def test_override_paths_expand_the_home_folder(self):
+        module = _load_backup_module({"EXPENSE_BACKUP_DIR": "~/bk"})
+        self.assertEqual(module.BACKUP_DIR, (Path(_FAKE_HOME) / "bk").resolve())
+
+    def test_macos_defaults_are_unchanged(self):
+        with patch("sys.platform", "darwin"):
+            module = _load_backup_module(remove_env=("EXPENSE_BACKUP_DIR", "EXPENSE_BACKUP_LOG", "EXPENSE_CONFIG_DIR"))
+        self.assertEqual(module.BACKUP_DIR, Path(_FAKE_HOME) / "Library" / "Application Support" / "ExpenseTracker" / "backups")
+        self.assertEqual(module.LOG_FILE, Path(_FAKE_HOME) / "Library" / "Logs" / "expense_tracker_backup.log")
+
+    def test_linux_defaults_do_not_use_the_macos_library_folder(self):
+        with patch("sys.platform", "linux"):
+            module = _load_backup_module(remove_env=("EXPENSE_BACKUP_DIR", "EXPENSE_BACKUP_LOG", "EXPENSE_CONFIG_DIR"))
+        self.assertNotIn("Library", str(module.BACKUP_DIR))
+        self.assertNotIn("Library", str(module.LOG_FILE))
+        self.assertTrue(str(module.BACKUP_DIR).startswith(_FAKE_HOME))
+
+
 class TestDatabasePathResolution(unittest.TestCase):
     ROOT = Path(__file__).resolve().parents[1]
 

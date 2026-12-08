@@ -48,3 +48,11 @@ def test_healthz_does_no_application_work(monkeypatch, real_app):
     assert calls == []
     client.get("/")  # a real page still runs the catch-up
     assert calls == [1]
+
+
+def test_docker_build_context_excludes_secrets_and_data():
+    """data/ holds the databases, backups and the Google Drive token + credentials; none of it
+    may be copied into the image by `COPY . .`."""
+    from pathlib import Path
+    lines = {ln.strip() for ln in (Path(__file__).resolve().parent.parent / ".dockerignore").read_text().splitlines()}
+    assert {".env", "data", ".git"} <= lines

@@ -8,10 +8,12 @@ import dash
 import dash_bootstrap_components as dbc
 from dash import Input, Output, callback, html
 
+from expense_tracker_agent.paths import backup_dir, backup_log_file
+
 dash.register_page(__name__, path="/backup", name="Backup")
 
-_BACKUP_DIR = Path.home() / "Library" / "Application Support" / "ExpenseTracker" / "backups"
-_LOG_FILE = Path.home() / "Library" / "Logs" / "expense_tracker_backup.log"
+_BACKUP_DIR = backup_dir()
+_LOG_FILE = backup_log_file()
 _SCRIPT = Path(__file__).parents[1] / "scripts" / "backup_db.py"
 _TEAL = "#0f766e"
 _CARD_STYLE = {"borderTop": f"3px solid {_TEAL}", "borderRadius": "8px"}
@@ -100,6 +102,29 @@ def _build_status():
     ], className="g-3")
 
 
+def _schedule_info(platform: str = sys.platform) -> tuple[str, str | None]:
+    """(text, command to install the schedule or None) for this platform."""
+    if platform == "darwin":
+        return "Runs daily at 02:00 via macOS launchd.", "bash scripts/install_backup_schedule.sh"
+    return ("Runs daily on the server via cron (typically 02:00). Set it up as described in "
+            "docs/deploy-oracle.md, section 'Nightly backups'."), None
+
+
+def _schedule_card():
+    text, command = _schedule_info()
+    children = [
+        html.H6("Schedule", className="fw-semibold mb-2"),
+        html.P(text, className="text-muted small mb-2"),
+    ]
+    if command:
+        children += [
+            dbc.Row([dbc.Col(html.Code(command, style={"fontSize": "13px"}))], className="mb-1"),
+            html.Small("Run the above once from the project root to install the schedule.",
+                       className="text-muted"),
+        ]
+    return dbc.Card(dbc.CardBody(children), style=_CARD_STYLE)
+
+
 layout = html.Div([
     html.H5("Backup", className="mb-1"),
     html.P("Database is backed up daily at 02:00. Run a manual backup anytime.",
@@ -132,19 +157,7 @@ layout = html.Div([
         html.Div(id="backup-run-output"),
     ]), className="mb-4", style=_CARD_STYLE),
 
-    # Schedule info
-    dbc.Card(dbc.CardBody([
-        html.H6("Schedule", className="fw-semibold mb-2"),
-        html.P("Runs daily at 02:00 via macOS launchd.", className="text-muted small mb-2"),
-        dbc.Row([
-            dbc.Col(
-                html.Code("bash scripts/install_backup_schedule.sh",
-                          style={"fontSize": "13px"}),
-            ),
-        ], className="mb-1"),
-        html.Small("Run the above once from the project root to install the schedule.",
-                   className="text-muted"),
-    ]), style=_CARD_STYLE),
+    _schedule_card(),
 ])
 
 

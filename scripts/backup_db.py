@@ -7,6 +7,9 @@ Usage:
   python scripts/backup_db.py --auth   # complete OAuth flow (first-time setup)
   python scripts/backup_db.py --local  # local backup only, skip Google Drive
 
+Server / container: set EXPENSE_BACKUP_DIR, EXPENSE_BACKUP_LOG and EXPENSE_CONFIG_DIR to move
+the backups, the log and the Google credentials/token (see docs/deploy-oracle.md).
+
 Google Drive setup (one-time):
   1. Go to https://console.cloud.google.com/
   2. Create a project (or select existing one)
@@ -49,9 +52,22 @@ load_dotenv(PROJECT_ROOT / ".env", override=False)
 DB_PATH = _db_path("EXPENSE_DB_PATH", "expenses.db")
 TRIPS_DB_PATH = _db_path("TRIPS_DB_PATH", "trips.db")
 
-BACKUP_DIR = Path.home() / "Library" / "Application Support" / "ExpenseTracker" / "backups"
-LOG_FILE = Path.home() / "Library" / "Logs" / "expense_tracker_backup.log"
-CONFIG_DIR = Path.home() / ".config" / "expense_tracker"
+def _location(env_var: str, default: Path) -> Path:
+    """An env override (for the server / container) or the platform default."""
+    override = os.environ.get(env_var, "").strip()
+    return Path(override).expanduser().resolve() if override else default
+
+
+if sys.platform == "darwin":
+    _DEFAULT_BACKUP_DIR = Path.home() / "Library" / "Application Support" / "ExpenseTracker" / "backups"
+    _DEFAULT_LOG_FILE = Path.home() / "Library" / "Logs" / "expense_tracker_backup.log"
+else:
+    _DEFAULT_BACKUP_DIR = Path.home() / ".local" / "share" / "expense_tracker" / "backups"
+    _DEFAULT_LOG_FILE = Path.home() / ".local" / "state" / "expense_tracker" / "backup.log"
+
+BACKUP_DIR = _location("EXPENSE_BACKUP_DIR", _DEFAULT_BACKUP_DIR)
+LOG_FILE = _location("EXPENSE_BACKUP_LOG", _DEFAULT_LOG_FILE)
+CONFIG_DIR = _location("EXPENSE_CONFIG_DIR", Path.home() / ".config" / "expense_tracker")
 CREDENTIALS_PATH = CONFIG_DIR / "credentials.json"
 TOKEN_PATH = CONFIG_DIR / "gdrive_token.json"
 
