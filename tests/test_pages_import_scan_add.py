@@ -789,6 +789,42 @@ class TestHandleChatResponse(BaseDbTest):
         for pending in (None, "x", {}, {"status": "waiting"}):
             self.assertEqual(self._call(pending), (NO_UPDATE,) * 6)
 
+    def test_agent_still_running_does_not_trigger_the_fallback_save(self):
+        with patch.object(add_page.agent_bridge, "chat", side_effect=add_page.agent_bridge.AgentStillRunning()), \
+             patch.object(add_page.fallback, "save_offline") as offline:
+            _, messages, *_ = self._call({"agent_text": "5 beer", "display_text": "5 beer"})
+        offline.assert_not_called()
+        self.assertIn("still", messages[-1]["text"].lower())
+
+    def test_snapshot_and_failure_handling_run_under_the_agent_lock(self):
+        """A Shortcut row saved while this chat waits must not be mistaken for this chat's row."""
+        import threading
+        held = []
+
+        def probe():
+            got = add_page.agent_bridge.exclusive().acquire(blocking=False)
+            if got:
+                add_page.agent_bridge.exclusive().release()
+            held.append(not got)
+
+        def in_other_thread():
+            t = threading.Thread(target=probe)
+            t.start()
+            t.join()
+
+        def failing_chat(text):
+            in_other_thread()  # while the chat call runs
+            raise RuntimeError("boom")
+
+        def fake_save(text, date):
+            in_other_thread()  # while the fallback decision runs
+            return "saved", True
+
+        with patch.object(add_page.agent_bridge, "chat", side_effect=failing_chat), \
+             patch.object(add_page.fallback, "save_offline", side_effect=fake_save):
+            self._call({"agent_text": "5 beer", "display_text": "5 beer"})
+        self.assertEqual(held, [True, True])
+
     def test_success_appends_agent_reply_updates_recent_list_and_unlocks(self):
         def fake_chat(text):
             insert_expense(10, "Groceries", "Edeka", merchant="Edeka", date="2026-06-10")
@@ -827,7 +863,7 @@ class TestHandleChatResponse(BaseDbTest):
 
     def test_agent_error_after_the_expense_was_saved_reports_the_saved_expense(self):
         def chat_saves_then_fails(text):
-            insert_expense(12.5, "Groceries", "Edeka run", merchant="Edeka", date="2026-06-10")
+            insert_expense(12.5, "Groceries", "Edeka run", merchant="Edeka", date="2026-06-10", source="ai_chat")
             raise RuntimeError("429 rate limit")
 
         with patch.object(add_page.agent_bridge, "chat", side_effect=chat_saves_then_fails):
@@ -865,13 +901,26 @@ class TestHandleChatResponse(BaseDbTest):
         insert_expense(1, "Groceries", "old but dated in the future", date="2026-12-31")
 
         def chat_saves_then_fails(text):
-            insert_expense(100, "Alcohol", "just now", merchant="Edeka", date="2026-06-01")
+            insert_expense(100, "Alcohol", "just now", merchant="Edeka", date="2026-06-01", source="ai_chat")
             raise RuntimeError("429")
 
         with patch.object(add_page.agent_bridge, "chat", side_effect=chat_saves_then_fails):
             _, messages, _, _, _, _ = self._call({"agent_text": "€100 at Edeka"})
         self.assertIn("just now", messages[-1]["text"])
         self.assertNotIn("future", messages[-1]["text"])
+
+    def test_row_from_another_writer_is_not_taken_for_the_chats_row(self):
+        """A receipt saved while this chat waits must not stop the fallback for the user's message."""
+        def chat_fails_while_a_receipt_is_saved(text):
+            insert_expense(23.5, "Groceries", "receipt", merchant="Rewe", date="2026-06-01",
+                           source="receipt_scan")
+            raise RuntimeError("429")
+
+        with patch.object(add_page.agent_bridge, "chat", side_effect=chat_fails_while_a_receipt_is_saved), \
+             patch.object(add_page.fallback, "save_offline", return_value=("saved offline", True)) as offline:
+            _, messages, _, _, _, _ = self._call({"agent_text": "5 beer"})
+        offline.assert_called_once()
+        self.assertEqual(messages[-1]["text"], "saved offline")
 
     def test_agent_error_with_unparseable_text_asks_for_a_clearer_format(self):
         with patch.object(add_page.agent_bridge, "chat", side_effect=RuntimeError("down")):

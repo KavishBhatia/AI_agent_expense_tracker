@@ -65,4 +65,5 @@
 - [x] Nightly cron backup installed and a backup run verified (local copy and Google Drive upload)
 - [ ] One test restore from a backup on the server (deploy guide, section 8)
 - [x] Documentation refresh: deploy guide lessons, security and operations, phone usage
-- [ ] Apple Pay shortcut: token-protected `POST /api/expense` that reuses the chat pipeline (planned PR 4)
+- [x] Apple Pay shortcut: token-protected `POST /api/expense` that reuses the chat pipeline (`docs/ios-shortcut.md`)
+- [ ] Build and test the Shortcut on the phone; test restore on the server

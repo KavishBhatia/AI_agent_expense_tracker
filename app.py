@@ -11,9 +11,10 @@ from flask import request
 load_dotenv()  # GOOGLE_API_KEY / GROQ_API_KEY from .env; never overrides real environment variables
 
 from expense_tracker_agent import recurring
-from expense_tracker_agent.auth import OPEN_PATHS, init_auth
+from expense_tracker_agent.auth import OPEN_PATHS, TOKEN_PATHS, init_auth
 from expense_tracker_agent.db import init_db, migrate_from_csv
 from expense_tracker_agent.paths import PROJECT_ROOT
+from expense_tracker_agent.shortcut import init_shortcut_api
 from expense_tracker_agent.trip_db import init_trip_db
 
 init_db()
@@ -30,6 +31,7 @@ app = dash.Dash(
 server = app.server
 # Login first: a visitor who is not logged in must never reach any later hook (e.g. the recurring catch-up).
 auth_config = init_auth(server, os.environ)
+init_shortcut_api(server, os.environ)  # POST /api/expense for the iOS Shortcut (off without API_TOKEN)
 
 _TOAST_HIDDEN = {"position": "fixed", "bottom": "20px", "right": "20px",
                  "zIndex": 9999, "display": "none"}
@@ -173,7 +175,7 @@ def _add_due_recurring_expenses():
     Runs before any callback, so pages never render without them, and it also covers a
     long-running app passing midnight. Cheap after the first call of the day.
     """
-    if request.path in OPEN_PATHS:  # health probes and the login page stay free of data work
+    if request.path in OPEN_PATHS or request.path in TOKEN_PATHS:  # probes, login and token calls (not checked yet) do no data work
         return
     recurring.ensure_generated_today()
 

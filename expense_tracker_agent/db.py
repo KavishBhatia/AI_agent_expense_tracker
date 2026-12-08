@@ -191,6 +191,19 @@ def insert_expense(
         return cur.lastrowid
 
 
+def relabel_source(ids, from_source: str, to_source: str) -> None:
+    """Change `source` of the given expenses, only where it currently is `from_source`."""
+    ids = list(ids)
+    if not ids:
+        return
+    placeholders = ", ".join("?" for _ in ids)
+    with _conn() as conn:
+        conn.execute(
+            f"UPDATE expenses SET source = ? WHERE source = ? AND id IN ({placeholders})",
+            (to_source, from_source, *ids),
+        )
+
+
 def insert_expense_item(parent_id: int, amount: float, description: str, category: str) -> int:
     ts = datetime.now().isoformat(timespec="seconds")
     with _conn() as conn:
