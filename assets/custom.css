@@ -130,3 +130,38 @@ body {
         padding: 0 !important;
     }
 }
+
+/* Dashboard */
+@media (min-width: 768px) {
+    .dash-period {
+        max-width: 200px;
+    }
+}
+
+/* Dashboard on phones: compact KPI row, shorter charts, no zoom toolbar covering them */
+@media (max-width: 767.98px) {
+    .kpi-card .card-body {
+        padding: 10px 8px;
+    }
+
+    .kpi-card h3 {
+        font-size: 1.15rem;
+    }
+
+    .kpi-card p {
+        font-size: 0.72rem;
+    }
+
+    .dash-graph {
+        height: 320px;
+    }
+
+    .dash-graph .modebar-container {
+        display: none !important;
+    }
+
+    /* the heatmap needs room for its week labels and colour bar */
+    #chart-heatmap {
+        height: 420px;
+    }
+}
