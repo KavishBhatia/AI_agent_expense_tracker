@@ -81,6 +81,7 @@ The repo has a `Dockerfile` (gunicorn, one worker, because the chat session and 
 | [docs/deploy-oracle.md](docs/deploy-oracle.md) | Step by step: Oracle Always Free VM, free HTTPS name, `.env`, moving your data, nightly backups with Google Drive, restore, updates |
 | [docs/security-and-operations.md](docs/security-and-operations.md) | What is protected and what is not, routine upkeep, what to do when something is wrong |
 | [docs/phone-usage.md](docs/phone-usage.md) | Opening the app on a phone, home-screen shortcut, what the messages mean |
+| [docs/ios-shortcut.md](docs/ios-shortcut.md) | Adding expenses automatically after Apple Pay with an iOS Shortcut (`POST /api/expense`, own token) |
 
 Once the app runs online, add expenses there only; a second copy on the laptop would drift apart.
 

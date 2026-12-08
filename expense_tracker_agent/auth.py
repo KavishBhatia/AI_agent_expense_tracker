@@ -23,6 +23,8 @@ LOCKOUT_SECONDS = 15 * 60
 SESSION_DAYS = 30
 MIN_SECRET_LENGTH = 32
 OPEN_PATHS = frozenset({"/login", "/logout", "/healthz"})
+# Open to the login guard because they check their own Bearer token (see shortcut.py).
+TOKEN_PATHS = frozenset({"/api/expense"})
 
 
 class AuthConfigError(RuntimeError):
@@ -152,7 +154,7 @@ def _is_logged_in(state: AuthState) -> bool:
 
 def _guard():
     state: Optional[AuthState] = current_app.config.get("AUTH")
-    if state is None or request.path in OPEN_PATHS or _is_logged_in(state):
+    if state is None or request.path in OPEN_PATHS or request.path in TOKEN_PATHS or _is_logged_in(state):
         return None
     if request.path.startswith("/_") or request.method != "GET":
         return jsonify({"error": "authentication required"}), 401

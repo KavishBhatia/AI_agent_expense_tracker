@@ -230,3 +230,59 @@ class TestAgentBridgeLoop(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class TestChatOnce(unittest.TestCase):
+    """chat_once: a one-off conversation (Shortcut endpoint) that never touches the chat session."""
+
+    def setUp(self):
+        bridge._runner = None
+
+    def tearDown(self):
+        bridge._runner = None
+
+    def _run(self, text="Added."):
+        seen = []
+
+        async def run_async(user_id, session_id, new_message):
+            seen.append(session_id)
+            event = MagicMock()
+            event.content.parts = [MagicMock(text=text)]
+            yield event
+
+        session_service = MagicMock()
+        session_service.get_session = AsyncMock(return_value=None)
+        session_service.create_session = AsyncMock()
+        session_service.delete_session = AsyncMock()
+        runner = MagicMock()
+        runner.session_service = session_service
+        runner.run_async = run_async
+        with patch("expense_tracker_agent.agent_bridge.Runner", return_value=runner), \
+             patch("expense_tracker_agent.agent_bridge.InMemorySessionService", return_value=session_service):
+            first = bridge.chat_once("4 beer")
+            second = bridge.chat_once("5 beer")
+        return first, second, seen, session_service
+
+    def test_returns_the_reply(self):
+        first, _second, _seen, _ss = self._run("Added.")
+        self.assertEqual(first, "Added.")
+
+    def test_each_call_uses_its_own_session_not_the_chat_session(self):
+        _f, _s, seen, _ss = self._run()
+        self.assertEqual(len(set(seen)), 2)
+        self.assertNotIn(bridge._SESSION_ID, seen)
+
+    def test_the_throwaway_session_is_deleted_afterwards(self):
+        _f, _s, seen, ss = self._run()
+        deleted = [c.kwargs["session_id"] for c in ss.delete_session.call_args_list]
+        self.assertEqual(deleted, seen)
+
+    def test_the_session_is_deleted_even_when_the_run_fails(self):
+        runner, ss = _make_mock_runner(_failing_run_async(RuntimeError("503")))
+        ss.create_session = AsyncMock()
+        ss.delete_session = AsyncMock()
+        with patch("expense_tracker_agent.agent_bridge.Runner", return_value=runner), \
+             patch("expense_tracker_agent.agent_bridge.InMemorySessionService", return_value=ss):
+            with self.assertRaises(RuntimeError):
+                bridge.chat_once("4 beer")
+        self.assertEqual(ss.delete_session.await_count, 1)

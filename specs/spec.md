@@ -71,9 +71,14 @@ A single-user expense tracker (on the laptop, or on a small server behind a logi
 - The server is then the only place expenses are added; the laptop copy is kept only as a backup.
 - Guides: `docs/deploy-oracle.md`, `docs/security-and-operations.md`, `docs/phone-usage.md`.
 
+### R13 — Shortcut endpoint
+- `POST /api/expense` with JSON `{"text", "date"?}` and `Authorization: Bearer <API_TOKEN>` adds an expense through the chat pipeline (Gemini, then backup AI, then offline rules) in a throw-away session. Off (404) without `API_TOKEN`; token at least 32 characters, compared in constant time, five failures lock the address for 15 minutes; the token opens nothing else and the login cookie does not open this.
+- Answers `{"status": "added"|"duplicate"|"error", "message"}`; a repeat of the same date, merchant and amount is reported as duplicate and not saved. Rows from Gemini get source `apple_pay`; fallback rows keep their re-check flag.
+- Guide: `docs/ios-shortcut.md`.
+
 ## Constraints
 - Single-user, personal scale (hundreds to low thousands of rows).
 - Python >=3.11, managed with `uv`; `GOOGLE_API_KEY` is required for the agent, categoriser fallback and receipt scan; `GROQ_API_KEY` is optional (backup AI). `.env` is loaded by `app.py`.
 
 ## Out of Scope
-- Multi-user accounts, a managed cloud database, native mobile apps, bank-feed integration. (A phone shortcut that adds expenses after Apple Pay payments is planned, not built.)
+- Multi-user accounts, a managed cloud database, native mobile apps, bank-feed integration. 

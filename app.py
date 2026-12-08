@@ -14,6 +14,7 @@ from expense_tracker_agent import recurring
 from expense_tracker_agent.auth import OPEN_PATHS, init_auth
 from expense_tracker_agent.db import init_db, migrate_from_csv
 from expense_tracker_agent.paths import PROJECT_ROOT
+from expense_tracker_agent.shortcut import init_shortcut_api
 from expense_tracker_agent.trip_db import init_trip_db
 
 init_db()
@@ -30,6 +31,7 @@ app = dash.Dash(
 server = app.server
 # Login first: a visitor who is not logged in must never reach any later hook (e.g. the recurring catch-up).
 auth_config = init_auth(server, os.environ)
+init_shortcut_api(server, os.environ)  # POST /api/expense for the iOS Shortcut (off without API_TOKEN)
 
 _TOAST_HIDDEN = {"position": "fixed", "bottom": "20px", "right": "20px",
                  "zIndex": 9999, "display": "none"}
