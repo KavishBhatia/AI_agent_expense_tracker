@@ -71,8 +71,8 @@ navbar = dbc.Navbar(
         ],
         fluid=True,
     ),
-    style={"backgroundColor": "#0f766e", "boxShadow": "0 2px 8px rgba(0,0,0,0.15)"},
-    className="mb-4 px-3",
+    style={"boxShadow": "0 2px 8px rgba(0,0,0,0.15)"},
+    className="mb-4 px-3 app-navbar",
 )
 
 app.layout = html.Div(

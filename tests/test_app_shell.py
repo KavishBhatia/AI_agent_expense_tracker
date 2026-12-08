@@ -58,3 +58,25 @@ def test_the_tools_drawer_button_lives_in_the_collapsed_menu(real_app):
     """So the menu must be reachable on a phone for the drawer to be reachable."""
     collapse = _find(real_app.navbar, "navbar-collapse")
     assert _find(collapse, "tools-drawer-btn") is not None
+
+
+# --- navbar colour: dbc adds `bg-primary` (an !important blue) that beats an inline teal ---------
+import re as _re
+from pathlib import Path as _Path
+
+_CSS = (_Path(__file__).resolve().parents[1] / "assets" / "custom.css").read_text()
+
+
+def test_navbar_carries_the_app_class(real_app):
+    assert "app-navbar" in real_app.navbar.className
+
+
+def test_teal_wins_over_bootstrap_blue_because_it_is_important(real_app):
+    """An inline style cannot beat `.bg-primary { ... !important }`, so the teal lives in CSS."""
+    rule = _re.search(r"\.app-navbar[^{]*\{([^}]*)\}", _CSS)
+    assert rule, "no .app-navbar rule in custom.css"
+    assert _re.search(r"background-color:\s*#0f766e\s*!important", rule.group(1))
+
+
+def test_navbar_has_no_inline_background_that_would_mislead(real_app):
+    assert "backgroundColor" not in (real_app.navbar.style or {})

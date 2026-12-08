@@ -55,3 +55,9 @@ body {
         font-size: 16px;
     }
 }
+
+/* Top bar colour. dash-bootstrap-components gives a navbar `bg-primary`, whose blue is
+   !important, so the teal has to be too. */
+.app-navbar {
+    background-color: #0f766e !important;
+}
