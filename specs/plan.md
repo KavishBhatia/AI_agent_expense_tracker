@@ -1,6 +1,6 @@
 # Implementation Plan: Expense Tracker
 
-**Last refreshed**: 2026-11-23 (rewritten to match the current app; the original CSV-era plan is in git history)
+**Last refreshed**: 2026-12-08 (rewritten to match the current app; the original CSV-era plan is in git history)
 
 ## Summary
 
@@ -9,7 +9,7 @@ A personal expense tracker: a Dash multi-page web app plus a Google ADK chat age
 ## Technical Context
 
 - **Language**: Python >=3.11, managed with `uv` (`uv.lock`), hatchling build
-- **Dependencies**: `google-adk==2.3.0`, `google-generativeai`, `pydantic`, `dash>=2.14`, `dash-bootstrap-components>=1.5`, `plotly>=5.18`, `pandas>=2`, `google-auth-oauthlib` and `google-api-python-client` (Drive backup only)
+- **Dependencies**: `google-adk==2.3.0`, `google-generativeai`, `pydantic`, `dash>=2.14`, `dash-bootstrap-components>=1.5`, `plotly>=5.18`, `pandas>=2`, `google-auth-oauthlib` and `google-api-python-client` (Drive backup only), `gunicorn` (production server in the container)
 - **Dev**: `pytest>=8` (tests are `unittest`-style classes run under pytest)
 - **Model**: Gemini 2.5 Flash, used by the agent, the categoriser fallback and the receipt scanner; optional Groq (open-weight `openai/gpt-oss-20b`, OpenAI-style HTTPS API via `httpx`) as backup extraction when Gemini fails
 - **Setup**: `uv sync --dev`; copy `.env.example` to `.env` and set `GOOGLE_API_KEY`
@@ -22,6 +22,7 @@ A personal expense tracker: a Dash multi-page web app plus a Google ADK chat age
 ```text
 app.py                         # Dash shell: navbar, tools drawer, global stores, undo toast
 assets/custom.css
+Dockerfile, docker-compose.yml, Caddyfile  # container, gunicorn (1 worker), Caddy HTTPS, ./data volume
 pages/
 ├── dashboard.py               # KPI cards, charts, day drill-down, budget progress; "Include recurring" switch (off by default)
 ├── add_expense.py             # chat UI over agent_bridge, date picker
@@ -60,7 +61,9 @@ tests/                         # test_db, test_tools, test_trip_db, test_receipt
                                # test_fallback_parser, test_categoriser, test_dates, test_offline_rules,
                                # test_backup_llm, test_fallback, test_db_sources, test_history_recheck, test_csv_io,
                                # test_recurring, test_pages_recurring
-docs/deploy-oracle.md             # server guide: Oracle VM, HTTPS, backups, restore, updates
+docs/deploy-oracle.md             # server guide: Oracle VM, HTTPS, data move, backups, restore, updates
+docs/security-and-operations.md   # protection, limits, routine upkeep
+docs/phone-usage.md               # using the app from a phone
 docs/superpowers/{specs,plans}/ # design docs for v2, history page, categoriser, trips
 ```
 

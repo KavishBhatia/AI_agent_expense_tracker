@@ -55,3 +55,14 @@
 - [x] "1 transactions" wording on the dashboard drill-down (now "1 transaction")
 - [x] Weekly groceries trend chart showed "Chart error: SVD did not converge" with only one week of grocery data; the trend line is now drawn only from two weekly points (PR #46)
 - [x] Failed CSV rows are numbered by their line in the file; amounts with thousands separators (`1,234.50`, `1.234,50`) are parsed by both importers (`csv_io.parse_amount`)
+
+## Online deployment (2026-12)
+- [x] Run settings from the environment, `/healthz`, Dockerfile + compose + Caddy (PR #52)
+- [x] Username + password login with lockout and a closed-by-default guard (PR #53)
+- [x] Server guide, Linux-ready backup script, Backup page follows the configured paths (PR #54)
+- [x] App running on an Oracle Always Free VM with HTTPS and the login
+- [x] Existing data moved and verified on the server (row counts match)
+- [x] Nightly cron backup installed and a backup run verified (local copy and Google Drive upload)
+- [ ] One test restore from a backup on the server (deploy guide, section 8)
+- [x] Documentation refresh: deploy guide lessons, security and operations, phone usage
+- [ ] Apple Pay shortcut: token-protected `POST /api/expense` that reuses the chat pipeline (planned PR 4)

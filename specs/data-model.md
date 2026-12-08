@@ -1,6 +1,6 @@
 # Data Model
 
-Two SQLite files in the working directory, both gitignored: `expenses.db` (`expense_tracker_agent/db.py`) and `trips.db` (`expense_tracker_agent/trip_db.py`).
+Two SQLite files, both gitignored, in the project folder (in the container: `/data`; both locations can be moved with `EXPENSE_DB_PATH` / `TRIPS_DB_PATH`): `expenses.db` (`expense_tracker_agent/db.py`) and `trips.db` (`expense_tracker_agent/trip_db.py`).
 
 ## expenses.db
 

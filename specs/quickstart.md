@@ -30,6 +30,8 @@ Open http://localhost:8050. `expenses.db` and `trips.db` are created on first la
 | `/import` | Import CSV |
 | `/scan` | Scan Receipt |
 | `/backup` | Backup |
+| `/login`, `/logout` | Login (only when credentials are configured) |
+| `/healthz` | Health check, always open |
 
 ## Example chat (Add Expense)
 
@@ -56,6 +58,16 @@ uv run python scripts/backup_db.py --auth    # one-time Google Drive OAuth
 uv run python scripts/backup_db.py --local   # local backup only
 scripts/install_backup_schedule.sh           # install the daily schedule (macOS)
 ```
+
+## Login and running online
+
+```bash
+uv run python scripts/hash_password.py   # prints APP_PASSWORD_HASH and SECRET_KEY for .env (keep the single quotes)
+```
+
+With `APP_USERNAME`, `APP_PASSWORD_HASH` and `SECRET_KEY` in `.env` every page needs a login; without them the app is open (laptop). `APP_ENV=production` makes the login mandatory, so use it on the server only. Full server setup: `docs/deploy-oracle.md`; upkeep and limits: `docs/security-and-operations.md`; phone: `docs/phone-usage.md`.
+
+On the server the nightly backup is a cron job that runs `scripts/backup_db.py` inside the container; see the deploy guide, section 7.
 
 ## Run tests
 
