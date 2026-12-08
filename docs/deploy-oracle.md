@@ -198,18 +198,43 @@ Next morning: `tail ~/backup-cron.log` and `ls ~/AI_agent_expense_tracker/data/b
 
 ## 8. Restore from a backup
 
-Do this once on purpose before you rely on it:
+Do this once on purpose before you rely on it. Replace `<date>` below with a real date such as `2026-12-08` (typing `<date>` literally makes the commands fail and nothing is restored).
+
+**What a restore loses:** everything added after that backup was made. The nightly backup runs at 02:00, so a backup from today holds only what existed at 02:00. The first request after a restore also re-adds recurring expenses that are due today, so those reappear by themselves.
+
+**A. Check a backup without touching live data**
+
+```bash
+cd ~/AI_agent_expense_tracker
+ls -la data/backups | tail -6
+docker compose exec -T app uv run --no-sync python - <<'EOF'
+import sqlite3
+for name in ("expenses", "trips"):
+    live = sqlite3.connect(f"/data/{name}.db")
+    bak = sqlite3.connect("file:/data/backups/%s_<date>.db?mode=ro" % name, uri=True)
+    print(name, "integrity:", bak.execute("pragma integrity_check").fetchone()[0])
+    for (t,) in bak.execute("select name from sqlite_master where type='table' and name not like 'sqlite_%'").fetchall():
+        print(f"  {t}: backup={bak.execute(f'select count(*) from {t}').fetchone()[0]} live={live.execute(f'select count(*) from {t}').fetchone()[0]}")
+EOF
+```
+
+You want `integrity: ok` and backup counts equal to or a little below the live counts.
+
+**B. Restore** (the current files are kept in `data/pre-restore/` first)
 
 ```bash
 cd ~/AI_agent_expense_tracker
 docker compose stop app
-cp data/backups/expenses_2026-12-03.db data/expenses.db        # pick the date you want
-cp data/backups/trips_2026-12-03.db    data/trips.db
+sudo mkdir -p data/pre-restore && sudo cp data/*.db data/pre-restore/
+sudo cp data/backups/expenses_<date>.db data/expenses.db
+sudo cp data/backups/trips_<date>.db    data/trips.db
 sudo chown 1000:1000 data/*.db
 docker compose start app
 ```
 
-From Google Drive: download the files from the `ExpenseTrackerBackups` folder and `scp` them into `data/backups/` first.
+`sudo` is needed because `data/` belongs to uid 1000. Then log in and check History, Dashboard and Trips. To undo, stop the app, copy `data/pre-restore/*.db` back the same way, chown, start. To confirm a restore really changed something: `sudo cmp data/expenses.db data/pre-restore/expenses.db` reports a difference when it did.
+
+**C. From Google Drive** (when the server is gone, or to check the off-server copy): download the files from the `ExpenseTrackerBackups` folder, `scp` them into `/tmp` on the server, `sudo cp` them into `data/backups/`, and continue with B.
 
 ## 9. Updates and rollback
 
