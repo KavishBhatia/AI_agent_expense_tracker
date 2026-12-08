@@ -175,6 +175,8 @@ body {
     --bs-link-color-rgb: 15, 118, 110;
     --bs-link-hover-color: #115e59;
     --bs-link-hover-color-rgb: 17, 94, 89;
+    /* Dash's own accent (slider handle and track, selected items); its default is purple */
+    --Dash-Fill-Interactive-Strong: #0d9488;
 }
 
 .btn-primary {
@@ -226,4 +228,10 @@ body {
 .form-select:focus {
     border-color: #5eead4;
     box-shadow: 0 0 0 0.25rem rgba(13, 148, 136, 0.25);
+}
+
+/* Budget sliders: the value bubble pops up above the handle, so leave room above the slider
+   instead of letting it cover the category name. */
+.budget-slider {
+    margin-top: 34px;
 }
