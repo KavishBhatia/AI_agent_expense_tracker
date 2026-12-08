@@ -96,9 +96,9 @@ layout = html.Div([
                 id="period-select",
                 options=[{"label": v, "value": k} for k, v in _PERIODS.items()],
                 value="last_14_days",
-                style={"maxWidth": "200px"},
+                className="dash-period",
             ),
-            width="auto",
+            xs=12, md="auto", className="mb-2 mb-md-0",
         ),
         dbc.Col(
             dbc.Switch(
@@ -106,15 +106,15 @@ layout = html.Div([
                 label="Include recurring expenses",
                 value=False,
             ),
-            width="auto", className="d-flex align-items-center",
+            xs=12, md="auto", className="d-flex align-items-center",
         ),
         dbc.Col(
             html.Small("Rent, subscriptions and other recurring costs are hidden so everyday "
                        "spending stays readable. Budgets always count them.",
                        className="text-muted"),
-            className="d-flex align-items-center",
+            xs=12, md=True, className="d-flex align-items-center",
         ),
-    ], className="mb-4"),
+    ], className="mb-2 mb-md-4"),
 
     # Link to History page
     dbc.Row([
@@ -122,7 +122,7 @@ layout = html.Div([
             dbc.Button("→ View History", href="/history", color="link", size="sm",
                        className="ps-0 text-muted", style={"fontSize": "13px"}),
         ),
-    ], className="mb-4"),
+    ], className="mb-2 mb-md-4"),
 
     # KPI cards
     dbc.Row(id="kpi-cards", className="mb-4 g-3"),
@@ -146,8 +146,8 @@ layout = html.Div([
 
     # Charts row 1
     dbc.Row([
-        dbc.Col(dcc.Graph(id="chart-trend"), md=8),
-        dbc.Col(dcc.Graph(id="chart-donut"), md=4),
+        dbc.Col(dcc.Graph(id="chart-trend", className="dash-graph"), md=8),
+        dbc.Col(dcc.Graph(id="chart-donut", className="dash-graph"), md=4),
     ], className="mb-1"),
 
     # Day drill-down (appears when a bar is clicked)
@@ -157,19 +157,19 @@ layout = html.Div([
 
     # Charts row 2
     dbc.Row([
-        dbc.Col(dcc.Graph(id="chart-weekly"), md=6),
-        dbc.Col(dcc.Graph(id="chart-merchants"), md=6),
+        dbc.Col(dcc.Graph(id="chart-weekly", className="dash-graph"), md=6),
+        dbc.Col(dcc.Graph(id="chart-merchants", className="dash-graph"), md=6),
     ], className="mb-3"),
 
     # Charts row 3
     dbc.Row([
-        dbc.Col(dcc.Graph(id="chart-sub-breakdown"), md=6),
-        dbc.Col(dcc.Graph(id="chart-heatmap"), md=6),
+        dbc.Col(dcc.Graph(id="chart-sub-breakdown", className="dash-graph"), md=6),
+        dbc.Col(dcc.Graph(id="chart-heatmap", className="dash-graph"), md=6),
     ], className="mb-3"),
 
     # Charts row 4
     dbc.Row([
-        dbc.Col(dcc.Graph(id="chart-groceries-trend"), md=8),
+        dbc.Col(dcc.Graph(id="chart-groceries-trend", className="dash-graph"), md=8),
     ]),
 ])
 
@@ -206,15 +206,15 @@ def update_dashboard(period: str, _deleted, include_recurring=False):
         dbc.Col(dbc.Card(dbc.CardBody([
             html.P("Total Spent", className="text-muted small mb-1"),
             html.H3(f"€{stats['total']:.2f}", className="mb-0"),
-        ]), style=_card_style), md=4),
+        ]), style=_card_style, className="kpi-card"), xs=4, md=4),
         dbc.Col(dbc.Card(dbc.CardBody([
             html.P("Transactions", className="text-muted small mb-1"),
             html.H3(str(stats["count"]), className="mb-0"),
-        ]), style=_card_style), md=4),
+        ]), style=_card_style, className="kpi-card"), xs=4, md=4),
         dbc.Col(dbc.Card(dbc.CardBody([
             html.P("Avg / Day", className="text-muted small mb-1"),
             html.H3(f"€{stats['avg_per_day']:.2f}", className="mb-0"),
-        ]), style=_card_style), md=4),
+        ]), style=_card_style, className="kpi-card"), xs=4, md=4),
     ]
 
     def _chart(fn):
