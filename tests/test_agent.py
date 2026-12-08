@@ -154,7 +154,7 @@ class TestAgentRunner(unittest.IsolatedAsyncioTestCase):
             else:
                 yield _fn_call_chunk(
                     "add_expense",
-                    {"amount": 10.5, "description": "Lunch", "category": "Food"},
+                    {"amount": 10.5, "description": "Lunch", "category": "Food & Dining"},
                     call_id,
                 )
 

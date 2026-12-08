@@ -47,6 +47,17 @@ layout = html.Div([
         className="text-muted small mb-3",
     ),
     dbc.Button("Re-categorise All with AI", id="recategorise-btn", color="secondary", outline=True),
+    dbc.Modal([
+        dbc.ModalHeader(dbc.ModalTitle("Re-categorise all expenses?")),
+        dbc.ModalBody(
+            "Gemini will choose a new category for every expense. Expenses you corrected after "
+            "an offline save are left alone. If Gemini is unavailable, nothing is changed. This cannot be undone."
+        ),
+        dbc.ModalFooter([
+            dbc.Button("Cancel", id="recategorise-cancel-btn", color="secondary", outline=True),
+            dbc.Button("Yes, re-categorise", id="recategorise-confirm-btn", color="primary"),
+        ]),
+    ], id="recategorise-confirm-modal", is_open=False),
     dcc.Loading(html.Div(id="recategorise-result", className="mt-3")),
 ])
 
@@ -162,6 +173,8 @@ def run_import(n_clicks, json_data, date_col, cost_col, merchant_col):
                 merchant=merchant,
                 category=categories[idx],
             )
+            if result.startswith("Error"):          # refused by validation (amount, date, ...)
+                raise ValueError(result)
             if "skipped" in result.lower():
                 skipped += 1
             else:
@@ -220,23 +233,57 @@ def run_import(n_clicks, json_data, date_col, cost_col, merchant_col):
 
 
 @callback(
-    Output("recategorise-result", "children"),
+    Output("recategorise-confirm-modal", "is_open"),
     Input("recategorise-btn", "n_clicks"),
+    Input("recategorise-cancel-btn", "n_clicks"),
+    Input("recategorise-confirm-btn", "n_clicks"),
+    State("recategorise-confirm-modal", "is_open"),
+    prevent_initial_call=True,
+)
+def toggle_recategorise_modal(open_clicks, cancel_clicks, confirm_clicks, is_open):
+    """The first button only asks; Cancel and Yes close the dialog."""
+    try:
+        trigger = dash.callback_context.triggered_id
+    except Exception:          # no callback context (direct call)
+        trigger = None
+    if trigger == "recategorise-btn":
+        return True if open_clicks else dash.no_update
+    if trigger in ("recategorise-cancel-btn", "recategorise-confirm-btn"):
+        return False
+    # Called directly (tests): decide from the click counts
+    if open_clicks and not (cancel_clicks or confirm_clicks):
+        return True
+    if cancel_clicks or confirm_clicks:
+        return False
+    return dash.no_update
+
+
+@callback(
+    Output("recategorise-result", "children"),
+    Input("recategorise-confirm-btn", "n_clicks"),
     prevent_initial_call=True,
 )
 def recategorise_all(n_clicks):
     if not n_clicks:
         return dash.no_update
-    from expense_tracker_agent.categoriser import classify_expenses
+    from expense_tracker_agent.categoriser import ClassificationError, classify_expenses
     from expense_tracker_agent.db import (
+        SOURCE_REVIEWED,
         fetch_expense_items_by_parent_ids,
         fetch_expenses,
         update_expense_category,
     )
 
-    rows = fetch_expenses()
-    if not rows:
+    all_rows = fetch_expenses()
+    if not all_rows:
         return dbc.Alert("No expenses in the database yet.", color="info", dismissable=True)
+
+    # Expenses the user corrected after an offline save (marked reviewed) keep their category.
+    rows = [r for r in all_rows if r.get("source") != SOURCE_REVIEWED]
+    skipped = len(all_rows) - len(rows)
+    if not rows:
+        return dbc.Alert("Every expense was already reviewed by you, so there is nothing to re-categorise.",
+                         color="info", dismissable=True)
 
     items_by_parent_id = fetch_expense_items_by_parent_ids([r["id"] for r in rows])
     items = []
@@ -246,12 +293,21 @@ def recategorise_all(n_clicks):
         base_desc = (r.get("description") or "").strip()
         full_desc = "; ".join([p for p in (base_desc, sub_desc) if p])
         items.append({"description": full_desc, "merchant": r.get("merchant") or ""})
-    categories = classify_expenses(items)
+    try:
+        # strict: any Gemini problem raises, so we never write "Miscellaneous" over real categories
+        categories = classify_expenses(items, strict=True)
+    except ClassificationError:
+        return dbc.Alert(
+            "Could not re-categorise with Gemini (it is unavailable or returned unusable "
+            "categories). Nothing was changed.",
+            color="warning", dismissable=True,
+        )
 
     for row, cat in zip(rows, categories):
         update_expense_category(row["id"], cat)
 
+    kept = f" {skipped} you had reviewed {'was' if skipped == 1 else 'were'} skipped." if skipped else ""
     return dbc.Alert(
-        f"Done — re-categorised {len(rows)} expense{'s' if len(rows) != 1 else ''} with AI.",
+        f"Done — re-categorised {len(rows)} expense{'s' if len(rows) != 1 else ''} with AI.{kept}",
         color="success", dismissable=True,
     )

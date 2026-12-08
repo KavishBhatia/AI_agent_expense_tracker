@@ -346,11 +346,19 @@ class TestRunImport(BaseDbTest):
         self.assertEqual(len(fetch_expenses()), 1)
         self.assertIn("1 row imported successfully", _text(out))
 
-    def test_without_a_merchant_duplicates_are_not_detected(self):
-        # Documented limitation (specs/data-model.md): duplicate detection needs a merchant.
+    def test_without_a_merchant_duplicates_are_detected_too(self):
+        # No merchant means NULL; same date + amount counts as the same expense (also inside one
+        # file, and when the file is imported a second time).
         row = {"Date": "10/06/2026", "Cost": "4.00"}
         self._run([row, dict(row)], merchant_col=None)
-        self.assertEqual(len(fetch_expenses()), 2)
+        self.assertEqual(len(fetch_expenses()), 1)
+        self._run([row], merchant_col=None)
+        self.assertEqual(len(fetch_expenses()), 1)
+
+    def test_a_row_refused_by_validation_is_listed_as_failed_not_imported(self):
+        out, _ = self._run([{"Date": "10/06/2026", "Cost": "-4.00"}], merchant_col=None)
+        self.assertEqual(fetch_expenses(), [])
+        self.assertNotIn("1 row imported", _text(out))
 
     def test_empty_data_reports_nothing_imported(self):
         out, _ = self._run([], categories=[])

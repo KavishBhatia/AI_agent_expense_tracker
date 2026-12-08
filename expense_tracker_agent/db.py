@@ -1,9 +1,11 @@
 # expense_tracker_agent/db.py
 import csv as _csv
+import logging
+import math
 import re as _re
 import sqlite3
 from contextlib import contextmanager
-from datetime import datetime
+from datetime import date as _date_cls, datetime
 from pathlib import Path
 from typing import Optional
 
@@ -171,6 +173,43 @@ def init_db() -> None:
                 )
 
 
+def validate_expense_fields(amount, category: Optional[str] = None, date: Optional[str] = None,
+                            allow_zero: bool = False, allow_negative: bool = False) -> float:
+    """Check what is about to be saved; return the amount rounded to cents.
+
+    Raises ValueError for a non-number, NaN/inf, zero or negative amount, a date that is not ISO
+    (YYYY-MM-DD) and, when `category` is given, one that is not in CATEGORIES. The storage layer
+    (insert_expense) checks amount and date only; the chat tools also pass the category, because
+    that is where the AI can invent one.
+    """
+    from expense_tracker_agent.tools import CATEGORIES  # tools imports this module
+
+    if isinstance(amount, bool) or not isinstance(amount, (int, float)):
+        raise ValueError(f"amount must be a number, got {amount!r}")
+    if allow_negative:
+        # receipt lines can be discounts or deposits (negative); only non-finite numbers are refused
+        if not math.isfinite(amount):
+            raise ValueError(f"amount must be a finite number, got {amount!r}")
+        rounded = round(float(amount), 2)
+    else:
+        smallest = 0.0 if allow_zero else 0.01
+        if not math.isfinite(amount) or amount < 0 or (amount == 0 and not allow_zero):
+            raise ValueError(f"amount must be a finite number above 0, got {amount!r}")
+        rounded = round(float(amount), 2)
+        if rounded < smallest:
+            raise ValueError(f"amount must be at least 0.01, got {amount!r}")
+    if category is not None and category not in CATEGORIES:
+        raise ValueError(f"unknown category {category!r}; valid categories: {', '.join(CATEGORIES)}")
+    if date is not None:
+        try:
+            # fromisoformat alone also accepts '20261201' and '2026-W49-1'; stored dates must sort as text
+            if _date_cls.fromisoformat(date).isoformat() != date:
+                raise ValueError(date)
+        except (TypeError, ValueError):
+            raise ValueError(f"date must be YYYY-MM-DD, got {date!r}") from None
+    return rounded
+
+
 def insert_expense(
     amount: float,
     category: str,
@@ -179,8 +218,9 @@ def insert_expense(
     date: Optional[str] = None,
     source: str = "manual",
 ) -> int:
-    ts = datetime.now().isoformat(timespec="seconds")
     d = date or datetime.now().date().isoformat()
+    amount = validate_expense_fields(amount, None, d)
+    ts = datetime.now().isoformat(timespec="seconds")
     merchant = normalize_merchant(merchant)
     with _conn() as conn:
         cur = conn.execute(
@@ -205,6 +245,8 @@ def relabel_source(ids, from_source: str, to_source: str) -> None:
 
 
 def insert_expense_item(parent_id: int, amount: float, description: str, category: str) -> int:
+    # a receipt line may have no price (0) or be a discount/deposit (negative); NaN/inf are refused
+    amount = validate_expense_fields(amount, allow_zero=True, allow_negative=True)
     ts = datetime.now().isoformat(timespec="seconds")
     with _conn() as conn:
         cur = conn.execute(
@@ -264,10 +306,11 @@ def fetch_expense_items_by_parent_ids(parent_ids: list[int]) -> dict[int, list[d
 
 
 def expense_exists(date: str, merchant: str, amount: float) -> bool:
-    merchant = normalize_merchant(merchant)
+    merchant = normalize_merchant(merchant)   # '' and None both mean "no merchant" (NULL)
     with _conn() as conn:
         row = conn.execute(
-            "SELECT 1 FROM expenses WHERE date=? AND merchant=? AND amount=?",
+            "SELECT 1 FROM expenses WHERE deleted=0 AND date=? AND merchant IS ? "
+            "AND ROUND(amount, 2)=ROUND(?, 2)",
             (date, merchant, amount),
         ).fetchone()
     return row is not None
@@ -277,7 +320,7 @@ def find_parent_expense(merchant: str, date: str) -> Optional[int]:
     merchant = normalize_merchant(merchant)
     with _conn() as conn:
         row = conn.execute(
-            "SELECT id FROM expenses WHERE merchant=? AND date=? ORDER BY id DESC LIMIT 1",
+            "SELECT id FROM expenses WHERE deleted=0 AND merchant IS ? AND date=? ORDER BY id DESC LIMIT 1",
             (merchant, date),
         ).fetchone()
     return row["id"] if row else None
@@ -489,10 +532,14 @@ def migrate_from_csv(csv_path: Path) -> int:
     count = 0
     with open(csv_path, newline="") as f:
         for row in _csv.DictReader(f):
-            merchant = row.get("merchant") or None
-            if not expense_exists(row["date"], merchant or "", float(row["amount"])):
+            # one bad legacy row must not stop the app from starting: skip and log it
+            try:
+                amount = float(row["amount"])
+                merchant = row.get("merchant") or None
+                if expense_exists(row["date"], merchant or "", amount):
+                    continue
                 insert_expense(
-                    amount=float(row["amount"]),
+                    amount=amount,
                     category=row["category"],
                     description=row["description"],
                     merchant=merchant,
@@ -500,4 +547,6 @@ def migrate_from_csv(csv_path: Path) -> int:
                     source="csv_import",
                 )
                 count += 1
+            except (ValueError, KeyError, TypeError) as exc:
+                logging.getLogger(__name__).warning("expenses.csv row skipped (%s): %r", exc, row)
     return count
