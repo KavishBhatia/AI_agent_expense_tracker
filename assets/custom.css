@@ -165,3 +165,65 @@ body {
         height: 420px;
     }
 }
+
+/* Accent colour: teal everywhere. Bootstrap's blue is hard-coded in several component rules,
+   so the variables and those rules are overridden here. */
+:root {
+    --bs-primary: #0d9488;
+    --bs-primary-rgb: 13, 148, 136;
+    --bs-link-color: #0f766e;
+    --bs-link-color-rgb: 15, 118, 110;
+    --bs-link-hover-color: #115e59;
+    --bs-link-hover-color-rgb: 17, 94, 89;
+}
+
+.btn-primary {
+    --bs-btn-color: #fff;
+    --bs-btn-bg: #0d9488;
+    --bs-btn-border-color: #0d9488;
+    --bs-btn-hover-color: #fff;
+    --bs-btn-hover-bg: #0f766e;
+    --bs-btn-hover-border-color: #0f766e;
+    --bs-btn-focus-shadow-rgb: 13, 148, 136;
+    --bs-btn-active-color: #fff;
+    --bs-btn-active-bg: #115e59;
+    --bs-btn-active-border-color: #115e59;
+    --bs-btn-disabled-color: #fff;
+    --bs-btn-disabled-bg: #0d9488;
+    --bs-btn-disabled-border-color: #0d9488;
+}
+
+.btn-outline-primary {
+    --bs-btn-color: #0d9488;
+    --bs-btn-border-color: #0d9488;
+    --bs-btn-hover-color: #fff;
+    --bs-btn-hover-bg: #0d9488;
+    --bs-btn-hover-border-color: #0d9488;
+    --bs-btn-focus-shadow-rgb: 13, 148, 136;
+    --bs-btn-active-color: #fff;
+    --bs-btn-active-bg: #0f766e;
+    --bs-btn-active-border-color: #0f766e;
+    --bs-btn-disabled-color: #0d9488;
+    --bs-btn-disabled-border-color: #0d9488;
+}
+
+.form-check-input:checked {
+    background-color: #0d9488;
+    border-color: #0d9488;
+}
+
+.form-check-input:focus {
+    border-color: #5eead4;
+    box-shadow: 0 0 0 0.25rem rgba(13, 148, 136, 0.25);
+}
+
+/* the switch knob turns light blue when focused; make it light teal */
+.form-switch .form-check-input:focus {
+    --bs-form-switch-bg: url("data:image/svg+xml,%3csvg xmlns='http://www.w3.org/2000/svg' viewBox='-4 -4 8 8'%3e%3ccircle r='3' fill='%235eead4'/%3e%3c/svg%3e");
+}
+
+.form-control:focus,
+.form-select:focus {
+    border-color: #5eead4;
+    box-shadow: 0 0 0 0.25rem rgba(13, 148, 136, 0.25);
+}

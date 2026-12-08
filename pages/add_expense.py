@@ -14,7 +14,7 @@ dash.register_page(__name__, path="/add", name="Add Expense")
 
 def _bubble(text: str, is_user: bool):
     return html.Div(text, style={
-        "background": "#0d6efd" if is_user else "#e9ecef",
+        "background": "#0d9488" if is_user else "#e9ecef",
         "color": "white" if is_user else "#333",
         "padding": "8px 12px",
         "borderRadius": "12px",
