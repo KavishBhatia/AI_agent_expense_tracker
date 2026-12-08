@@ -276,5 +276,34 @@ class TestReviewFollowUps(BaseDbTest):
         self.assertIn("offline", body.lower())
 
 
+class TestSecondReviewFollowUps(BaseDbTest):
+    def test_a_category_in_other_letter_case_is_saved_under_the_canonical_name(self):
+        for amount, cat in ((5, "groceries"), (6, " GROCERIES ")):
+            out = tools.add_expense(amount, "x", cat, "Lidl", "2026-12-01")
+            self.assertTrue(out.startswith("Added"), out)
+            self.assertIn("[Groceries]", out)
+        self.assertEqual({e["category"] for e in fetch_expenses()}, {"Groceries"})
+
+    def test_force_add_and_items_also_accept_other_letter_case(self):
+        self.assertTrue(tools.force_add_expense(5, "x", "alcohol", "Lidl", "2026-12-01").startswith("Added"))
+        pid = fetch_expenses()[0]["id"]
+        self.assertTrue(tools.add_expense_item(pid, 1, "beer", "ALCOHOL").startswith("Added"))
+
+    def test_an_unknown_category_error_lists_the_valid_ones_so_the_model_can_retry(self):
+        out = tools.add_expense(5, "lunch", "Food", "Lidl", "2026-12-01")
+        self.assertTrue(out.startswith("Error"), out)
+        for name in ("Groceries", "Food & Dining", "Miscellaneous"):
+            self.assertIn(name, out)
+
+    def test_a_receipt_total_that_is_not_a_number_gets_the_same_warning(self):
+        from pages import scan_receipt as scan_page
+        for total in ("N/A", "12,50x"):
+            data = {"merchant": "Edeka", "date": "2026-06-10", "total": total, "items": []}
+            result, _recent, store = scan_page.save_receipt(1, data, None)
+            self.assertEqual(result.color, "warning", total)
+            self.assertIs(store, dash.no_update)
+        self.assertEqual(fetch_expenses(), [])
+
+
 if __name__ == "__main__":
     unittest.main()

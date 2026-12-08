@@ -199,7 +199,7 @@ def validate_expense_fields(amount, category: Optional[str] = None, date: Option
         if rounded < smallest:
             raise ValueError(f"amount must be at least 0.01, got {amount!r}")
     if category is not None and category not in CATEGORIES:
-        raise ValueError(f"unknown category {category!r}")
+        raise ValueError(f"unknown category {category!r}; valid categories: {', '.join(CATEGORIES)}")
     if date is not None:
         try:
             # fromisoformat alone also accepts '20261201' and '2026-W49-1'; stored dates must sort as text

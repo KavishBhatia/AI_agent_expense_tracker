@@ -33,6 +33,16 @@ CATEGORIES = [
     "Miscellaneous",
 ]
 
+def canonical_category(category):
+    """'groceries' / ' GROCERIES ' -> 'Groceries'; anything else is returned unchanged (and refused later)."""
+    if isinstance(category, str):
+        wanted = category.strip().lower()
+        for name in CATEGORIES:
+            if name.lower() == wanted:
+                return name
+    return category
+
+
 init_db()
 
 
@@ -59,6 +69,7 @@ def add_expense(
         A confirmation message including the assigned expense id, or a
         duplicate warning if an identical expense already exists.
     """
+    category = canonical_category(category)
     resolved_date = date or _date.today().isoformat()
     try:
         validate_expense_fields(amount, category, resolved_date)
@@ -103,6 +114,7 @@ def force_add_expense(
     Returns:
         A confirmation message including the assigned expense id.
     """
+    category = canonical_category(category)
     resolved_date = date or _date.today().isoformat()
     try:
         validate_expense_fields(amount, category, resolved_date)
@@ -140,6 +152,7 @@ def add_expense_item(
     existing_ids = {e["id"] for e in fetch_expenses()}
     if parent_id not in existing_ids:
         return f"Error: expense #{parent_id} not found."
+    category = canonical_category(category)
     try:
         validate_expense_fields(amount, category, allow_zero=True)   # unpriced lines are fine, as on receipts
     except ValueError as exc:
