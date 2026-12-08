@@ -349,17 +349,53 @@ class TestChatOnceEdgeCases(unittest.TestCase):
             with bridge.exclusive():  # a plain Lock would deadlock here
                 self.assertEqual(bridge.chat_once("4 beer", timeout=2), "ok")
 
-    def test_a_run_that_never_started_is_not_reported_as_still_running(self):
+    def test_a_run_still_queued_at_the_timeout_counts_as_unsafe_and_never_runs(self):
         import asyncio
         import time
+
+        calls = []
+
+        async def run_async(user_id, session_id, new_message):
+            calls.append(session_id)
+            event = MagicMock()
+            event.content.parts = [MagicMock(text="ok")]
+            yield event
 
         async def block_the_loop():
             time.sleep(0.6)
 
         blocker = asyncio.run_coroutine_threadsafe(block_the_loop(), bridge._get_loop())
-        runner, ss = _make_mock_runner(_succeeding_run_async("ok"))
+        time.sleep(0.05)  # the loop is now blocked; the run and its cancel queue up behind it
+        runner, ss = _make_mock_runner(run_async)
+        ss.create_session = AsyncMock()
+        ss.delete_session = AsyncMock()
         with patch("expense_tracker_agent.agent_bridge.Runner", return_value=runner), \
              patch("expense_tracker_agent.agent_bridge.InMemorySessionService", return_value=ss):
-            with self.assertRaises(TimeoutError):
+            with self.assertRaises(bridge.AgentStillRunning):
                 bridge.chat_once("4 beer", timeout=0.1, settle=0.1)
-        blocker.result(timeout=3)
+            blocker.result(timeout=3)
+            time.sleep(0.2)
+            self.assertEqual(calls, [])  # the cancelled run never started
+            self.assertEqual(bridge.chat_once("5 beer", timeout=2), "ok")  # and the agent is usable again
+
+    def test_agent_stays_busy_while_an_unstoppable_run_continues(self):
+        import time
+
+        async def blocking(user_id, session_id, new_message):
+            time.sleep(0.8)
+            yield MagicMock()
+
+        runner, ss = _make_mock_runner(blocking)
+        ss.create_session = AsyncMock()
+        ss.delete_session = AsyncMock()
+        with patch("expense_tracker_agent.agent_bridge.Runner", return_value=runner), \
+             patch("expense_tracker_agent.agent_bridge.InMemorySessionService", return_value=ss):
+            with self.assertRaises(bridge.AgentStillRunning):
+                bridge.chat_once("4 beer", timeout=0.2, settle=0.1)
+            with self.assertRaises(bridge.AgentStillRunning):
+                bridge.chat_once("5 beer", timeout=0.2, settle=0.1)
+            with self.assertRaises(bridge.AgentStillRunning):
+                bridge.chat("6 beer")
+            time.sleep(1.0)  # the old run ends
+            runner.run_async = _succeeding_run_async("ok")
+            self.assertEqual(bridge.chat_once("7 beer", timeout=2), "ok")

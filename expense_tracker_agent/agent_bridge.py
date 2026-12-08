@@ -1,5 +1,6 @@
 # expense_tracker_agent/agent_bridge.py
 import asyncio
+import concurrent.futures
 import threading
 import uuid
 from typing import Optional
@@ -72,20 +73,12 @@ async def _send_message(message: str, session_id: str = _SESSION_ID) -> str:
     return response_text or "Done."
 
 
-def chat(message: str) -> str:
-    with _lock:
-        loop = _get_loop()
-        future = asyncio.run_coroutine_threadsafe(_send_message(message), loop)
-        return future.result(timeout=60)
-
-
 class AgentStillRunning(RuntimeError):
     """The agent did not stop after a timeout, so it may still save an expense."""
 
 
-async def _send_once(message: str, started: threading.Event, done: threading.Event) -> str:
+async def _send_once(message: str) -> str:
     """One conversation in its own session, removed afterwards, so it never mixes with the chat."""
-    started.set()
     session_id = f"once_{uuid.uuid4().hex}"
     runner = _get_runner()
     try:
@@ -97,7 +90,6 @@ async def _send_once(message: str, started: threading.Event, done: threading.Eve
             )
         except Exception:
             pass  # a leftover empty session is harmless
-        done.set()
 
 
 def exclusive() -> threading.RLock:
@@ -105,24 +97,64 @@ def exclusive() -> threading.RLock:
     return _lock
 
 
+_unfinished: Optional[threading.Event] = None  # set when the last timed-out run has really ended
+
+
+def _run(make_coro, timeout: float, settle: float):
+    """Run one agent conversation on the loop thread and wait for its result.
+
+    Only one run at a time (the lock). After a timeout the run is cancelled and we wait up to
+    `settle` seconds until its task has really ended. If it has not, the agent stays marked busy
+    (every later call raises AgentStillRunning) until it does, so a run that is still working can
+    never save an expense that a later request or fallback would also save.
+    """
+    global _unfinished
+    with _lock:
+        if _unfinished is not None and not _unfinished.is_set():
+            raise AgentStillRunning("an earlier request is still running")
+        _unfinished = None
+        loop = _get_loop()
+        result: "concurrent.futures.Future" = concurrent.futures.Future()
+        done = threading.Event()
+        created: list = []
+
+        def start():
+            task = loop.create_task(make_coro())
+            created.append(task)
+
+            def finished(t):
+                done.set()
+                if t.cancelled():
+                    result.cancel()
+                elif t.exception() is not None:
+                    result.set_exception(t.exception())
+                else:
+                    result.set_result(t.result())
+
+            task.add_done_callback(finished)
+
+        loop.call_soon_threadsafe(start)
+        try:
+            return result.result(timeout=timeout)
+        except BaseException:
+            def cancel():
+                for task in created:
+                    task.cancel()
+
+            loop.call_soon_threadsafe(cancel)  # runs after start(), so the task always exists
+            if not done.wait(settle):
+                _unfinished = done
+                raise AgentStillRunning("the agent is still running after the timeout") from None
+            raise
+
+
+def chat(message: str) -> str:
+    return _run(lambda: _send_message(message), timeout=60, settle=5)
+
+
 def chat_once(message: str, timeout: float = 25, settle: float = 5) -> str:
     """Ask the agent one thing without using the shared chat session (Shortcut endpoint).
 
-    The timeout stays well under what an iOS Shortcut waits for. After a timeout the run is
-    cancelled and we wait up to `settle` seconds until it has really stopped; if it has not,
-    AgentStillRunning is raised so the caller does not save the same expense a second time.
+    The timeout stays well under what an iOS Shortcut waits for.
     """
-    with _lock:
-        started, done = threading.Event(), threading.Event()
-        loop = _get_loop()
-        future = asyncio.run_coroutine_threadsafe(_send_once(message, started, done), loop)
-        try:
-            return future.result(timeout=timeout)
-        except BaseException:
-            future.cancel()
-            if not done.wait(settle):
-                # Cancelled before it ever started: its body will never run. Otherwise it is
-                # running and may still call add_expense.
-                if started.is_set():
-                    raise AgentStillRunning("the agent is still running after the timeout") from None
-            raise
+    return _run(lambda: _send_once(message), timeout=timeout, settle=settle)

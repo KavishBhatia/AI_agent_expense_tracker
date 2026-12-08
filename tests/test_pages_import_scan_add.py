@@ -789,6 +789,42 @@ class TestHandleChatResponse(BaseDbTest):
         for pending in (None, "x", {}, {"status": "waiting"}):
             self.assertEqual(self._call(pending), (NO_UPDATE,) * 6)
 
+    def test_agent_still_running_does_not_trigger_the_fallback_save(self):
+        with patch.object(add_page.agent_bridge, "chat", side_effect=add_page.agent_bridge.AgentStillRunning()), \
+             patch.object(add_page.fallback, "save_offline") as offline:
+            _, messages, *_ = self._call({"agent_text": "5 beer", "display_text": "5 beer"})
+        offline.assert_not_called()
+        self.assertIn("still", messages[-1]["text"].lower())
+
+    def test_snapshot_and_failure_handling_run_under_the_agent_lock(self):
+        """A Shortcut row saved while this chat waits must not be mistaken for this chat's row."""
+        import threading
+        held = []
+
+        def probe():
+            got = add_page.agent_bridge.exclusive().acquire(blocking=False)
+            if got:
+                add_page.agent_bridge.exclusive().release()
+            held.append(not got)
+
+        def in_other_thread():
+            t = threading.Thread(target=probe)
+            t.start()
+            t.join()
+
+        def failing_chat(text):
+            in_other_thread()  # while the chat call runs
+            raise RuntimeError("boom")
+
+        def fake_save(text, date):
+            in_other_thread()  # while the fallback decision runs
+            return "saved", True
+
+        with patch.object(add_page.agent_bridge, "chat", side_effect=failing_chat), \
+             patch.object(add_page.fallback, "save_offline", side_effect=fake_save):
+            self._call({"agent_text": "5 beer", "display_text": "5 beer"})
+        self.assertEqual(held, [True, True])
+
     def test_success_appends_agent_reply_updates_recent_list_and_unlocks(self):
         def fake_chat(text):
             insert_expense(10, "Groceries", "Edeka", merchant="Edeka", date="2026-06-10")

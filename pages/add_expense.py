@@ -146,21 +146,26 @@ def handle_chat_response(pending, messages):
     agent_text = pending["agent_text"]
     selected_date = pending.get("selected_date")
 
-    count_before = len(fetch_expenses())
-    try:
-        response = agent_bridge.chat(agent_text)
-    except Exception:
-        expenses_after = fetch_expenses()
-        if len(expenses_after) > count_before:
-            # fetch_expenses() is sorted by date, so pick the newest row by id
-            last = max(expenses_after, key=lambda r: r["id"])
-            response = (
-                f"⚠️ AI hit an error but your expense was saved: "
-                f"{last['description']} €{last['amount']:.2f} [{last['category']}]"
-            )
-        else:
-            fallback_text = re.sub(r"^On \d{4}-\d{2}-\d{2}: ", "", agent_text)
-            response, _saved = fallback.save_offline(fallback_text, selected_date)
+    with agent_bridge.exclusive():  # no Shortcut call may save a row between the snapshot and the check
+        count_before = len(fetch_expenses())
+        try:
+            response = agent_bridge.chat(agent_text)
+        except agent_bridge.AgentStillRunning:
+            # The agent may still save this expense: a fallback save now could duplicate it.
+            response = ("⏳ The AI is still working on a request. Check Recent expenses before "
+                        "adding it again.")
+        except Exception:
+            expenses_after = fetch_expenses()
+            if len(expenses_after) > count_before:
+                # fetch_expenses() is sorted by date, so pick the newest row by id
+                last = max(expenses_after, key=lambda r: r["id"])
+                response = (
+                    f"⚠️ AI hit an error but your expense was saved: "
+                    f"{last['description']} €{last['amount']:.2f} [{last['category']}]"
+                )
+            else:
+                fallback_text = re.sub(r"^On \d{4}-\d{2}-\d{2}: ", "", agent_text)
+                response, _saved = fallback.save_offline(fallback_text, selected_date)
 
     updated_messages = (messages or []) + [{"role": "agent", "text": response}]
 
