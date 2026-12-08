@@ -108,7 +108,7 @@ The app refuses to start in production without the three login values. `.env` is
 
 **One rule afterwards: the server is the only place you add expenses.** Two copies of the database drift apart and nothing merges them back. Keep the laptop files as a backup, but stop using the laptop app for new entries.
 
-The first start created empty databases in `data/`; this replaces them. Do it after the login works.
+First complete section 6 to build and start the containers and verify the login, then return here. That first start creates empty databases in `data/`; the steps below replace them.
 
 1. On the laptop, make consistent copies (safe while the local app runs) and note the row count:
    ```bash
