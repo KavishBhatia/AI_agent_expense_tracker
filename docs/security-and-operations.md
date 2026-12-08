@@ -19,7 +19,7 @@ What protects the online app, what does not, and what to do now and then.
 
 - **One user only.** There are no accounts or roles, and no two-factor login. Use a long password.
 - **The chat session is shared.** The agent keeps one in-memory conversation, so every browser logged in as you sees the same one. A restart clears it.
-- **Your data goes to AI providers.** Chat text and receipt photos are sent to Google Gemini. Groq receives the text of a chat message only when Gemini fails and `GROQ_API_KEY` is set. Stored expenses are not sent.
+- **Your data goes to AI providers.** Chat text and receipt photos are sent to Google Gemini. Stored expense descriptions and merchants are also sent for History re-checks, and chat tools can send saved expense details and spending summaries. Groq receives the text of a chat message only when Gemini fails and `GROQ_API_KEY` is set.
 - **Backups contain everything.** The Google Drive copy is your whole database, so protect that Google account with two-factor login.
 - **The databases are plain SQLite files** on the server's disk. Anyone with access to the server can read them. Oracle's disk encryption (as I understand it, on by default for boot volumes; not verified) protects the disk, not a logged-in server.
 - **No alerting.** Nothing tells you when a backup fails or the server is down unless you look (see the routine below).
