@@ -1,5 +1,15 @@
-"""History filters on a phone: Category and Show in one row, Search behind a magnifier icon."""
+"""History filters on a phone: Category and Show in one row, Search behind a magnifier icon.
+
+The open/close logic runs in the browser (a clientside callback), so no keystroke makes a
+server round trip. The JavaScript is exercised here with Node when it is installed.
+"""
+import ast
 import inspect
+import json
+import shutil
+import subprocess
+
+import pytest
 
 from pages import history
 
@@ -42,8 +52,9 @@ class TestOneRow:
     def test_the_search_icon_fits_in_the_same_row(self):
         assert col_of("history-search-toggle").xs == 2
 
-    def test_filters_and_icon_use_the_whole_row(self):
-        assert 5 + 5 + 2 == 12
+    def test_the_three_columns_add_up_to_exactly_one_row(self):
+        widths = [col_of(cid).xs for cid in ("history-filter-cat", "history-filter-kind", "history-search-toggle")]
+        assert sum(widths) == 12
 
 
 class TestSearchIcon:
@@ -63,34 +74,88 @@ class TestSearchIcon:
     def test_search_input_still_exists_with_the_same_id(self):
         assert find("history-search").placeholder
 
+    def test_screen_readers_are_told_what_the_icon_controls_and_that_it_starts_closed(self):
+        btn = find("history-search-toggle")
+        props = btn.to_plotly_json()["props"]
+        assert props["aria-controls"] == "history-search-col"
+        assert props["aria-expanded"] == "false"
 
-class TestToggle:
+
+class TestWiring:
+    def _call(self):
+        tree = ast.parse(inspect.getsource(history))
+        calls = [n for n in ast.walk(tree) if isinstance(n, ast.Call)
+                 and getattr(n.func, "id", "") == "clientside_callback"
+                 and ast.unparse(n.args[0]) == "SEARCH_JS"]
+        assert len(calls) == 1, "SEARCH_JS must be registered as one clientside callback"
+        return " ".join(ast.unparse(a) for a in calls[0].args).replace('"', "'")
+
+    def test_outputs(self):
+        text = self._call()
+        for out in ("Output('history-search-col', 'className')",
+                    "Output('history-search-toggle', 'className')",
+                    "Output('history-search-toggle', 'aria-expanded')"):
+            assert out in text, out
+
+    def test_inputs(self):
+        text = self._call()
+        assert "Input('history-search-toggle', 'n_clicks')" in text
+        assert "Input('history-search', 'value')" in text
+
+    def test_there_is_no_server_side_callback_for_it_any_more(self):
+        assert not hasattr(history, "toggle_search")
+
+
+NODE = shutil.which("node")
+
+
+@pytest.mark.skipif(NODE is None, reason="Node is not installed")
+class TestSearchJs:
+    HARNESS = """
+const calls = [];
+let trigger = process.argv[1];
+global.window = {dash_clientside: {callback_context: {triggered_id: trigger}}};
+global.document = {getElementById: (id) => ({focus: () => calls.push('focus:' + id)})};
+global.setTimeout = (fn) => fn();
+const f = (%s);
+const out = f(JSON.parse(process.argv[2]), JSON.parse(process.argv[3]));
+console.log(JSON.stringify({out, calls}));
+"""
+
+    def run(self, n_clicks, value, trigger="history-search-toggle"):
+        script = self.HARNESS % history.SEARCH_JS
+        res = subprocess.run([NODE, "-e", script, trigger, json.dumps(n_clicks), json.dumps(value)],
+                             capture_output=True, text=True, check=True)
+        data = json.loads(res.stdout)
+        cls, button, expanded = data["out"]
+        return cls, button, expanded, data["calls"]
+
     def test_closed_by_default(self):
-        cls, _color = history.toggle_search(None, "")
+        cls, color, expanded, _ = self.run(0, "", trigger="")
         assert "d-none" in cls and "d-md-block" in cls
+        assert "btn-outline-secondary" in color and expanded == "false"
 
-    def test_first_tap_opens_it(self):
-        cls, _ = history.toggle_search(1, "")
-        assert "d-none" not in cls
+    def test_first_tap_opens_it_and_puts_the_cursor_in_the_field(self):
+        cls, _, expanded, calls = self.run(1, "")
+        assert "d-none" not in cls and expanded == "true"
+        assert calls == ["focus:history-search"]
 
-    def test_second_tap_closes_it_again(self):
-        cls, _ = history.toggle_search(2, "")
-        assert "d-none" in cls
+    def test_second_tap_closes_it_without_focusing(self):
+        cls, _, expanded, calls = self.run(2, "")
+        assert "d-none" in cls and expanded == "false" and calls == []
 
-    def test_icon_is_plain_without_a_search_term(self):
-        _, color = history.toggle_search(0, "   ")
-        assert color == "outline-secondary"
+    def test_a_search_term_keeps_the_box_visible_so_you_can_see_and_clear_it(self):
+        cls, color, expanded, _ = self.run(0, "rewe", trigger="history-search")
+        assert "d-none" not in cls and "btn-primary" in color and expanded == "true"
 
-    def test_icon_is_highlighted_while_a_search_is_active_even_when_closed(self):
-        cls, color = history.toggle_search(0, "rewe")
-        assert color == "primary" and "d-none" in cls
+    def test_typing_never_steals_focus(self):
+        _, _, _, calls = self.run(1, "rew", trigger="history-search")
+        assert calls == []
 
-    def test_open_with_a_search_term(self):
-        cls, color = history.toggle_search(1, "rewe")
-        assert color == "primary" and "d-none" not in cls
+    def test_a_blank_term_counts_as_no_search(self):
+        cls, color, _, _ = self.run(0, "   ", trigger="history-search")
+        assert "d-none" in cls and "btn-outline-secondary" in color
 
-    def test_callback_is_wired_to_the_right_components(self):
-        src = inspect.getsource(history)
-        assert 'Output("history-search-col", "className")' in src
-        assert 'Output("history-search-toggle", "color")' in src
-        assert 'Input("history-search-toggle", "n_clicks")' in src
+    def test_clearing_the_term_closes_a_box_that_was_only_open_because_of_it(self):
+        cls, color, _, _ = self.run(0, "", trigger="history-search")
+        assert "d-none" in cls and "btn-outline-secondary" in color

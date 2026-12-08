@@ -6,7 +6,7 @@ import re
 
 import dash
 import dash_bootstrap_components as dbc
-from dash import ALL, Input, Output, State, callback, dcc, html
+from dash import ALL, callback, clientside_callback, dcc, html, Input, Output, State
 
 from expense_tracker_agent.categoriser import ClassificationError, classify_expenses
 from expense_tracker_agent.db import (
@@ -221,10 +221,11 @@ layout = html.Div([
             ], xs=5, md=3),
             # Phones: the search box hides behind this icon (it is always visible on a laptop)
             dbc.Col(
-                dbc.Button(
+                html.Button(
                     [html.Span("🔍", **{"aria-hidden": "true"}), html.Span("Search", className="visually-hidden")],
-                    id="history-search-toggle", color="outline-secondary", n_clicks=0,
-                    title="Search", className="w-100",
+                    id="history-search-toggle", n_clicks=0, type="button",
+                    title="Search", className="btn btn-outline-secondary w-100",
+                    **{"aria-controls": "history-search-col", "aria-expanded": "false"},
                 ),
                 xs=2, className="d-md-none d-flex align-items-end",
             ),
@@ -270,19 +271,38 @@ layout = html.Div([
 # ── Callbacks ─────────────────────────────────────────────────────────────────
 
 
-@callback(
+# Phones: the magnifier opens and closes the search box. Runs in the browser, so typing does not
+# make a server round trip. The box stays open while a search term is set, so you can always see
+# and clear what is filtering the list, and the icon is highlighted then. Opening puts the cursor
+# in the field.
+SEARCH_JS = """
+function(nClicks, value) {
+    var open = ((nClicks || 0) % 2) === 1;
+    var active = !!(value && String(value).trim());
+    var shown = open || active;
+    var trigger = window.dash_clientside.callback_context.triggered_id;
+    if (shown && trigger === 'history-search-toggle') {
+        setTimeout(function () {
+            var box = document.getElementById('history-search');
+            if (box) { box.focus(); }
+        }, 50);
+    }
+    return [
+        shown ? 'mt-2 mt-md-0' : 'd-none d-md-block mt-2 mt-md-0',
+        active ? 'btn btn-primary w-100' : 'btn btn-outline-secondary w-100',
+        shown ? 'true' : 'false'
+    ];
+}
+"""
+
+clientside_callback(
+    SEARCH_JS,
     Output("history-search-col", "className"),
-    Output("history-search-toggle", "color"),
+    Output("history-search-toggle", "className"),
+    Output("history-search-toggle", "aria-expanded"),
     Input("history-search-toggle", "n_clicks"),
     Input("history-search", "value"),
 )
-def toggle_search(n_clicks, value):
-    """Phones: the icon opens and closes the search box. It stays highlighted while a search
-    term filters the list, so a hidden box never leaves you wondering why rows are missing."""
-    is_open = (n_clicks or 0) % 2 == 1
-    active = bool((value or "").strip())
-    box = "mt-2 mt-md-0" if is_open else "d-none d-md-block mt-2 mt-md-0"
-    return box, "primary" if active else "outline-secondary"
 
 
 @callback(
