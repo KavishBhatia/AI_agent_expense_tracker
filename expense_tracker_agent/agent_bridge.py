@@ -15,7 +15,7 @@ _SESSION_ID = "dash_session"
 
 _loop: Optional[asyncio.AbstractEventLoop] = None
 _runner: Optional[Runner] = None
-_lock = threading.Lock()
+_lock = threading.RLock()  # re-entrant: the Shortcut pipeline holds it around chat_once
 
 
 def _get_runner() -> Runner:
@@ -79,8 +79,13 @@ def chat(message: str) -> str:
         return future.result(timeout=60)
 
 
-async def _send_once(message: str) -> str:
+class AgentStillRunning(RuntimeError):
+    """The agent did not stop after a timeout, so it may still save an expense."""
+
+
+async def _send_once(message: str, started: threading.Event, done: threading.Event) -> str:
     """One conversation in its own session, removed afterwards, so it never mixes with the chat."""
+    started.set()
     session_id = f"once_{uuid.uuid4().hex}"
     runner = _get_runner()
     try:
@@ -92,18 +97,32 @@ async def _send_once(message: str) -> str:
             )
         except Exception:
             pass  # a leftover empty session is harmless
+        done.set()
 
 
-def chat_once(message: str, timeout: float = 25) -> str:
+def exclusive() -> threading.RLock:
+    """Hold this while a request must be the only one talking to the agent and saving expenses."""
+    return _lock
+
+
+def chat_once(message: str, timeout: float = 25, settle: float = 5) -> str:
     """Ask the agent one thing without using the shared chat session (Shortcut endpoint).
 
-    The timeout stays well under what an iOS Shortcut waits for.
+    The timeout stays well under what an iOS Shortcut waits for. After a timeout the run is
+    cancelled and we wait up to `settle` seconds until it has really stopped; if it has not,
+    AgentStillRunning is raised so the caller does not save the same expense a second time.
     """
     with _lock:
+        started, done = threading.Event(), threading.Event()
         loop = _get_loop()
-        future = asyncio.run_coroutine_threadsafe(_send_once(message), loop)
+        future = asyncio.run_coroutine_threadsafe(_send_once(message, started, done), loop)
         try:
             return future.result(timeout=timeout)
         except BaseException:
-            future.cancel()  # a slow Gemini must not save the row after the fallback did
+            future.cancel()
+            if not done.wait(settle):
+                # Cancelled before it ever started: its body will never run. Otherwise it is
+                # running and may still call add_expense.
+                if started.is_set():
+                    raise AgentStillRunning("the agent is still running after the timeout") from None
             raise

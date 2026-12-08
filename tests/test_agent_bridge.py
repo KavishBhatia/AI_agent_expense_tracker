@@ -286,3 +286,80 @@ class TestChatOnce(unittest.TestCase):
             with self.assertRaises(RuntimeError):
                 bridge.chat_once("4 beer")
         self.assertEqual(ss.delete_session.await_count, 1)
+
+
+class TestChatOnceTimeout(unittest.TestCase):
+    def setUp(self):
+        bridge._runner = None
+
+    def tearDown(self):
+        bridge._runner = None
+
+    def _runner(self, run_async):
+        ss = MagicMock()
+        ss.get_session = AsyncMock(return_value=None)
+        ss.create_session = AsyncMock()
+        ss.delete_session = AsyncMock()
+        runner = MagicMock()
+        runner.session_service = ss
+        runner.run_async = run_async
+        return runner, ss
+
+    def test_timeout_waits_until_the_agent_has_stopped(self):
+        import asyncio
+
+        async def slow(user_id, session_id, new_message):
+            await asyncio.sleep(30)
+            yield MagicMock()
+        runner, ss = self._runner(slow)
+        with patch("expense_tracker_agent.agent_bridge.Runner", return_value=runner), \
+             patch("expense_tracker_agent.agent_bridge.InMemorySessionService", return_value=ss):
+            with self.assertRaises(TimeoutError):
+                bridge.chat_once("4 beer", timeout=0.2)
+        # the run was cancelled and has finished (its session cleanup ran) before we got control back
+        self.assertEqual(ss.delete_session.await_count, 1)
+
+    def test_agent_that_cannot_be_stopped_raises_agent_still_running(self):
+        import time
+
+        async def blocking(user_id, session_id, new_message):
+            time.sleep(1.0)  # blocks the loop, like a long synchronous tool call
+            yield MagicMock()
+        runner, ss = self._runner(blocking)
+        with patch("expense_tracker_agent.agent_bridge.Runner", return_value=runner), \
+             patch("expense_tracker_agent.agent_bridge.InMemorySessionService", return_value=ss):
+            with self.assertRaises(bridge.AgentStillRunning):
+                bridge.chat_once("4 beer", timeout=0.2, settle=0.1)
+        time.sleep(1.2)  # let the blocked run end before the next test
+
+
+class TestChatOnceEdgeCases(unittest.TestCase):
+    def setUp(self):
+        bridge._runner = None
+
+    def tearDown(self):
+        bridge._runner = None
+
+    def test_chat_once_can_run_while_the_caller_holds_the_exclusive_lock(self):
+        runner, ss = _make_mock_runner(_succeeding_run_async("ok"))
+        ss.create_session = AsyncMock()
+        ss.delete_session = AsyncMock()
+        with patch("expense_tracker_agent.agent_bridge.Runner", return_value=runner), \
+             patch("expense_tracker_agent.agent_bridge.InMemorySessionService", return_value=ss):
+            with bridge.exclusive():  # a plain Lock would deadlock here
+                self.assertEqual(bridge.chat_once("4 beer", timeout=2), "ok")
+
+    def test_a_run_that_never_started_is_not_reported_as_still_running(self):
+        import asyncio
+        import time
+
+        async def block_the_loop():
+            time.sleep(0.6)
+
+        blocker = asyncio.run_coroutine_threadsafe(block_the_loop(), bridge._get_loop())
+        runner, ss = _make_mock_runner(_succeeding_run_async("ok"))
+        with patch("expense_tracker_agent.agent_bridge.Runner", return_value=runner), \
+             patch("expense_tracker_agent.agent_bridge.InMemorySessionService", return_value=ss):
+            with self.assertRaises(TimeoutError):
+                bridge.chat_once("4 beer", timeout=0.1, settle=0.1)
+        blocker.result(timeout=3)

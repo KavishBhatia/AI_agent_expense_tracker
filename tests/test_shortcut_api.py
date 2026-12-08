@@ -243,3 +243,82 @@ class TestWiring:
         resp = client.post("/api/expense", json={"text": "4 beer"})
         assert resp.status_code in (401, 404)  # 404 when no API_TOKEN is configured
         assert any(r.rule == "/api/expense" for r in real_app.server.url_map.iter_rules())
+
+
+# ------------------------------------------------------- review fixes (Copilot, PR 57)
+import threading  # noqa: E402
+
+
+def _lock_is_held_by_someone_else():
+    from expense_tracker_agent import agent_bridge
+    result = []
+
+    def probe():
+        got = agent_bridge._lock.acquire(blocking=False)
+        if got:
+            agent_bridge._lock.release()
+        result.append(not got)
+
+    t = threading.Thread(target=probe)
+    t.start()
+    t.join()
+    return result[0]
+
+
+class TestRecurringHookSkipsTheTokenPath:
+    def test_invalid_token_request_does_no_recurring_data_work(self, real_app):
+        with patch("app.recurring.ensure_generated_today") as catch_up:
+            real_app.server.test_client().post("/api/expense", json={"text": "4 beer"})
+        catch_up.assert_not_called()
+
+
+class TestOneRequestOwnsItsRows:
+    def test_whole_pipeline_runs_under_the_agent_lock(self):
+        seen = []
+
+        def fake(message):
+            seen.append(_lock_is_held_by_someone_else())
+            return "?"
+        with patch("expense_tracker_agent.agent_bridge.chat_once", side_effect=fake):
+            shortcut.add_from_text("hello")
+        assert seen == [True]
+
+    def test_fallback_also_runs_under_the_lock(self):
+        seen = []
+
+        def fake_save(text, date):
+            seen.append(_lock_is_held_by_someone_else())
+            return "x", False
+        with patch("expense_tracker_agent.agent_bridge.chat_once", side_effect=RuntimeError("503")), \
+             patch("expense_tracker_agent.fallback.save_offline", side_effect=fake_save):
+            shortcut.add_from_text("hello")
+        assert seen == [True]
+
+    def test_rows_from_other_sources_in_the_meantime_are_not_claimed(self):
+        def fake(message):
+            db.insert_expense(7.0, "Groceries", "typed by hand", "Rewe", "2026-12-02", source="manual")
+            return tools.add_expense(4.8, "Milk", "Groceries", "Edeka", None)
+        with patch("expense_tracker_agent.agent_bridge.chat_once", side_effect=fake):
+            result = shortcut.add_from_text("4.80 Edeka milk")
+        sources = {r["merchant"]: r["source"] for r in rows()}
+        assert sources == {"Rewe": "manual", "Edeka": "apple_pay"}
+        assert "Rewe" not in result["message"]
+
+    def test_hand_added_row_alone_is_not_reported_as_added(self):
+        def fake(message):
+            db.insert_expense(7.0, "Groceries", "typed by hand", "Rewe", "2026-12-02", source="manual")
+            return "Which store?"
+        with patch("expense_tracker_agent.agent_bridge.chat_once", side_effect=fake):
+            result = shortcut.add_from_text("something")
+        assert result["status"] == "error"
+
+
+class TestTimeoutNeverDoublesARow:
+    def test_agent_still_running_means_no_fallback_save(self):
+        from expense_tracker_agent.agent_bridge import AgentStillRunning
+        with patch("expense_tracker_agent.agent_bridge.chat_once", side_effect=AgentStillRunning()), \
+             patch("expense_tracker_agent.fallback.save_offline") as offline:
+            result = shortcut.add_from_text("4.80 Edeka milk")
+        offline.assert_not_called()
+        assert result["status"] == "error"
+        assert rows() == []

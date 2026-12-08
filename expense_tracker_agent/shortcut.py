@@ -33,8 +33,9 @@ def _max_id() -> int:
     return max((r["id"] for r in fetch_expenses()), default=0)
 
 
-def _added_since(before: int) -> list[dict]:
-    return [r for r in fetch_expenses() if r["id"] > before]
+def _gemini_rows_since(before: int) -> list[dict]:
+    """Rows the agent saved since the snapshot (the agent tool marks them `ai_chat`)."""
+    return [r for r in fetch_expenses() if r["id"] > before and r["source"] == _GEMINI_SOURCE]
 
 
 def _fmt(row: dict) -> str:
@@ -43,22 +44,34 @@ def _fmt(row: dict) -> str:
 
 
 def add_from_text(text: str, date: Optional[str] = None) -> dict:
-    """Save one expense described by `text`. Returns {"status": added|duplicate|error, "message": ...}."""
+    """Save one expense described by `text`. Returns {"status": added|duplicate|error, "message": ...}.
+
+    Runs alone with the agent (no chat message or other Shortcut call in between), so the rows
+    that appear while it runs are this request's.
+    """
+    with agent_bridge.exclusive():
+        return _add_from_text_exclusive(text, date)
+
+
+def _add_from_text_exclusive(text: str, date: Optional[str]) -> dict:
     before = _max_id()
     prompt = f"On {date}: {text}" if date else text
     reply = ""
     try:
         reply = agent_bridge.chat_once(prompt)
+    except agent_bridge.AgentStillRunning:
+        return {"status": "error",
+                "message": "Gemini is taking too long; check the app before adding it again."}
     except Exception as exc:  # includes a timeout; Gemini may have saved before failing
         log.warning("Gemini failed for the shortcut: %s", type(exc).__name__)
-        if not _added_since(before):
+        if not _gemini_rows_since(before):
             message, saved = fallback.save_offline(text, date)
             if saved:
                 return {"status": "added", "message": message}
             status = "duplicate" if "Possible duplicate" in message else "error"
             return {"status": status, "message": message}
 
-    new_rows = _added_since(before)
+    new_rows = _gemini_rows_since(before)
     if new_rows:
         relabel_source([r["id"] for r in new_rows], _GEMINI_SOURCE, SOURCE_APPLE_PAY)
         return {"status": "added", "message": "Added: " + "; ".join(_fmt(r) for r in new_rows)}
