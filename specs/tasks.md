@@ -64,6 +64,7 @@
 - [x] Existing data moved and verified on the server (row counts match)
 - [x] Nightly cron backup installed and a backup run verified (local copy and Google Drive upload)
 - [ ] One test restore from a backup on the server (deploy guide, section 8)
+- [x] Deploy hardening: `APP_ENV=production` forced in compose, Caddy security headers and 25MB body limit, log rotation, `TZ=Europe/Berlin` (deploy guide, 'Applying hardening to a running server')
 - [x] Documentation refresh: deploy guide lessons, security and operations, phone usage
 - [x] Apple Pay shortcut: token-protected `POST /api/expense` that reuses the chat pipeline (`docs/ios-shortcut.md`)
 - [x] Restore tested on the server (check, swap with a `pre-restore` copy, app verified); deploy guide section 8 corrected (`sudo`, placeholder, what a restore loses)

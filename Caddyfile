@@ -1,4 +1,20 @@
 {$DOMAIN} {
 	encode gzip
+
+	# Dash sends uploads (CSV, receipt photos) base64-encoded inside JSON, about 1.4x the file size,
+	# so 25MB allows files up to roughly 15MB and stops anything bigger.
+	request_body {
+		max_size 25MB
+	}
+
+	header {
+		Strict-Transport-Security "max-age=31536000"
+		X-Content-Type-Options "nosniff"
+		Referrer-Policy "strict-origin-when-cross-origin"
+		X-Frame-Options "DENY"
+		-Server
+		# No Content-Security-Policy on purpose: Dash needs inline scripts and styles, a strict one would break the app.
+	}
+
 	reverse_proxy app:8050
 }

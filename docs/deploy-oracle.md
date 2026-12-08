@@ -102,7 +102,7 @@ GOOGLE_API_KEY=...
 GROQ_API_KEY=...
 ```
 
-The app refuses to start in production without the three login values. `.env` is never committed and never copied into the image.
+`docker-compose.yml` forces `APP_ENV=production` itself, and the app refuses to start in production without the three login values. `.env` is never committed and never copied into the image.
 
 ## 5. Move your existing data (optional but usual)
 
@@ -245,6 +245,26 @@ docker compose up -d --build
 ```
 
 Roll back with `git checkout <previous-commit>` and the same `docker compose up -d --build`. The data in `./data` is untouched by rebuilds.
+
+### Applying hardening to a running server
+
+A hardening update (forced login, security headers, upload limit, log rotation, Berlin time) needs no change in `.env`. On the server:
+
+```bash
+cd ~/AI_agent_expense_tracker
+git pull
+docker compose up -d --build
+```
+
+`up -d` recreates the `app` container (rebuild: timezone data) and the `caddy` container (new `Caddyfile`). Check it:
+
+```bash
+curl -sI https://<your-domain>          # expect strict-transport-security, x-content-type-options, x-frame-options, referrer-policy; no "server:" line
+docker compose exec app date            # expect CET/CEST (Berlin time), not UTC
+docker compose ps                       # both services "Up"
+```
+
+What changed: `APP_ENV=production` is now set by `docker-compose.yml` itself, so a missing line in `.env` can no longer start the app without a login (it refuses to start instead; a local `docker compose up` therefore needs the login values in `.env` too). `TZ=Europe/Berlin` makes "today" correct between 00:00 and 01:00/02:00 German time. Uploads larger than about 15 MB are refused by Caddy. Container logs are capped at 3 files of 10 MB each.
 
 ## 10. Change the password or lock everything down
 
