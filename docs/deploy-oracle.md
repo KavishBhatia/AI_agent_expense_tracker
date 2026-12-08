@@ -15,7 +15,7 @@ Internet --443--> Caddy (HTTPS, certificate renewed automatically) --> app (guni
                                                   expenses.db, trips.db, backups/, config/
 ```
 
-Only ports 80 and 443 are published. The app port (8050) is never reachable from outside. The login guards every page and callback; `/healthz` is the only open path besides `/login`.
+Only ports 80 and 443 are published. The app port (8050) is never reachable from outside. The login guards every page and callback; `/healthz`, `/login` and `/logout` are the only open paths.
 
 ## 1. Create the Oracle VM
 

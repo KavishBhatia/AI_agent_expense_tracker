@@ -47,6 +47,10 @@ Current decisions behind the app. The original CSV-era research (stdlib `csv` pe
 
 **Decision**: Plotly Dash with Dash Bootstrap Components, multi-page, plus an `agent_bridge` that wraps the async ADK runner behind a sync `chat()` call on a background event loop.
 
+## 8. Backup
+
+**Decision**: A standalone script copies both databases locally and to Google Drive via OAuth, run daily by a macOS schedule installed with `scripts/install_backup_schedule.sh`.
+
 ## 9. Recurring expenses
 
 **Decisions**:
@@ -74,7 +78,3 @@ Current decisions behind the app. The original CSV-era research (stdlib `csv` pe
 - **One gunicorn worker with threads.** The chat session and the recurring catch-up guard live in memory, so several workers would each have their own copy.
 - **Caddy for HTTPS.** Certificates are requested and renewed automatically; only ports 80 and 443 are published.
 - **Backups reuse the existing script.** Its locations are env-configurable (`EXPENSE_BACKUP_DIR`, `EXPENSE_BACKUP_LOG`, `EXPENSE_CONFIG_DIR`) with Linux defaults, the data folder holds backups and the Google Drive token, and a host cron runs it through `docker compose exec`. Google Drive keeps the off-server copy, with the narrow `drive.file` scope.
-
-## 8. Backup
-
-**Decision**: A standalone script copies both databases locally and to Google Drive via OAuth, run daily by a macOS schedule installed with `scripts/install_backup_schedule.sh`.

@@ -59,7 +59,7 @@ Expenses saved this way are flagged (`source` = `chat_backup_ai` / `chat_offline
 uv run python app.py
 ```
 
-Open [http://localhost:8050](http://localhost:8050). The server settings come from the environment: `HOST` (default `127.0.0.1`), `PORT` (default `8050`) and `APP_DEBUG=1` for Flask debug mode and auto-reload (off by default). `GET /healthz` returns `{"status": "ok"}` for uptime checks. For running online, the repo has a `Dockerfile` (gunicorn, one worker) and a `docker-compose.yml` with Caddy for HTTPS; on a Linux server run `mkdir -p data && sudo chown 1000:1000 data` before the first `docker compose up` (the container runs as uid 1000). the full server guide follows in a later change.
+Open [http://localhost:8050](http://localhost:8050). The server settings come from the environment: `HOST` (default `127.0.0.1`), `PORT` (default `8050`) and `APP_DEBUG=1` for Flask debug mode and auto-reload (off by default). `GET /healthz` returns `{"status": "ok"}` for uptime checks. For running online, the repo has a `Dockerfile` (gunicorn, one worker) and a `docker-compose.yml` with Caddy for HTTPS; on a Linux server run `mkdir -p data && sudo chown 1000:1000 data` before the first `docker compose up` (the container runs as uid 1000).
 
 The SQLite databases (`expenses.db`, `trips.db`) are created automatically on first launch **in the project folder**, no matter which directory you start the app from. To keep them elsewhere, set `EXPENSE_DB_PATH` and/or `TRIPS_DB_PATH` (in `.env` or the environment); the backup script honours the same variables.
 

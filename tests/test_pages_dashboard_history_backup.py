@@ -906,6 +906,31 @@ class BaseBackupTest(unittest.TestCase):
             (self.dir / n).write_text("x")
 
 
+class TestBackupPageLocationsAndSchedule(unittest.TestCase):
+    def test_page_defaults_to_the_shared_locations(self):
+        from expense_tracker_agent.paths import backup_dir, backup_log_file
+        self.assertEqual(backup._BACKUP_DIR, backup_dir())
+        self.assertEqual(backup._LOG_FILE, backup_log_file())
+
+    def test_macos_schedule_text_mentions_launchd_and_the_installer(self):
+        text, command = backup._schedule_info("darwin")
+        self.assertIn("launchd", text)
+        self.assertEqual(command, "bash scripts/install_backup_schedule.sh")
+
+    def test_linux_schedule_text_points_to_cron_and_the_guide(self):
+        text, command = backup._schedule_info("linux")
+        self.assertNotIn("launchd", text)
+        self.assertIn("cron", text)
+        self.assertIn("docs/deploy-oracle.md", text)
+        self.assertIsNone(command)
+
+    def test_the_layout_uses_the_platform_text(self):
+        with patch.object(backup, "_schedule_info", return_value=("SCHEDULE-TEXT-XYZ", None)):
+            card = backup._schedule_card()
+        self.assertIn("SCHEDULE-TEXT-XYZ", str(card))
+        self.assertNotIn("install_backup_schedule", str(card))
+
+
 class TestLastLocalBackup(BaseBackupTest):
     def test_missing_directory(self):
         self.assertEqual(backup._last_local_backup(), ("Never", ""))

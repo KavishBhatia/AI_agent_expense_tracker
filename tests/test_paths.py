@@ -4,6 +4,7 @@ import subprocess
 import sys
 import tempfile
 import unittest
+import unittest.mock
 from pathlib import Path
 
 import expense_tracker_agent.db as db_module
@@ -102,3 +103,50 @@ class TestTestSuiteNeverTouchesRealData(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class TestBackupLocations(unittest.TestCase):
+    """The Backup page and scripts/backup_db.py must look in the same places."""
+
+    def test_defaults_per_platform(self):
+        from expense_tracker_agent.paths import backup_dir, backup_log_file
+        home = Path("/home/x")
+        with unittest.mock.patch("pathlib.Path.home", return_value=home):
+            self.assertEqual(backup_dir({}, "darwin"),
+                             home / "Library" / "Application Support" / "ExpenseTracker" / "backups")
+            self.assertEqual(backup_log_file({}, "darwin"),
+                             home / "Library" / "Logs" / "expense_tracker_backup.log")
+            self.assertEqual(backup_dir({}, "linux"), home / ".local" / "share" / "expense_tracker" / "backups")
+            self.assertEqual(backup_log_file({}, "linux"),
+                             home / ".local" / "state" / "expense_tracker" / "backup.log")
+
+    def test_env_overrides_win_on_every_platform(self):
+        from expense_tracker_agent.paths import backup_dir, backup_log_file
+        env = {"EXPENSE_BACKUP_DIR": "/data/backups", "EXPENSE_BACKUP_LOG": "/data/backup.log"}
+        for platform in ("darwin", "linux"):
+            self.assertEqual(backup_dir(env, platform), Path("/data/backups").resolve())
+            self.assertEqual(backup_log_file(env, platform), Path("/data/backup.log").resolve())
+
+    def test_blank_override_is_ignored(self):
+        from expense_tracker_agent.paths import backup_dir
+        self.assertNotEqual(backup_dir({"EXPENSE_BACKUP_DIR": "  "}, "linux"), Path("").resolve())
+
+    def test_the_backup_script_uses_the_same_locations(self):
+        import importlib.util
+        from expense_tracker_agent.paths import backup_dir, backup_log_file
+        base = tempfile.mkdtemp(prefix="backup_paths_")
+        env = {"EXPENSE_BACKUP_DIR": f"{base}/b", "EXPENSE_BACKUP_LOG": f"{base}/l.log"}
+        spec = importlib.util.spec_from_file_location("backup_db_paths_check", REPO / "scripts" / "backup_db.py")
+        module = importlib.util.module_from_spec(spec)
+        with unittest.mock.patch.dict(os.environ, env):
+            spec.loader.exec_module(module)
+            self.assertEqual(module.BACKUP_DIR, backup_dir())
+            self.assertEqual(module.LOG_FILE, backup_log_file())
+        for plat in ("darwin", "linux"):
+            with unittest.mock.patch("sys.platform", plat), unittest.mock.patch.dict(
+                    os.environ, {"EXPENSE_BACKUP_DIR": "", "EXPENSE_BACKUP_LOG": "", "HOME": base}):
+                spec2 = importlib.util.spec_from_file_location("backup_db_paths_check2", REPO / "scripts" / "backup_db.py")
+                m2 = importlib.util.module_from_spec(spec2)
+                spec2.loader.exec_module(m2)
+                self.assertEqual(m2.BACKUP_DIR, backup_dir({}, plat))
+                self.assertEqual(m2.LOG_FILE, backup_log_file({}, plat))
