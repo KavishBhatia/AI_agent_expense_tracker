@@ -6,7 +6,7 @@ import re
 
 import dash
 import dash_bootstrap_components as dbc
-from dash import ALL, Input, Output, State, callback, dcc, html
+from dash import ALL, callback, clientside_callback, dcc, html, Input, Output, State
 
 from expense_tracker_agent.categoriser import ClassificationError, classify_expenses
 from expense_tracker_agent.db import (
@@ -214,11 +214,21 @@ layout = html.Div([
             dbc.Col([
                 html.Label("Category", className="small text-muted mb-1"),
                 dbc.Select(id="history-filter-cat", options=_CAT_OPTIONS, value="Groceries"),
-            ], md=3),
+            ], xs=5, md=3),
             dbc.Col([
                 html.Label("Show", htmlFor="history-filter-kind", className="small text-muted mb-1"),
                 dbc.Select(id="history-filter-kind", options=_KIND_OPTIONS, value="all"),
-            ], md=3),
+            ], xs=5, md=3),
+            # Phones: the search box hides behind this icon (it is always visible on a laptop)
+            dbc.Col(
+                html.Button(
+                    [html.Span("🔍", **{"aria-hidden": "true"}), html.Span("Search", className="visually-hidden")],
+                    id="history-search-toggle", n_clicks=0, type="button",
+                    title="Search", className="btn btn-outline-secondary w-100",
+                    **{"aria-controls": "history-search-col", "aria-expanded": "false"},
+                ),
+                xs=2, className="d-md-none d-flex align-items-end",
+            ),
             dbc.Col([
                 html.Label("Search", className="small text-muted mb-1"),
                 dbc.Input(
@@ -227,7 +237,7 @@ layout = html.Div([
                     type="text",
                     debounce=False,
                 ),
-            ], md=6),
+            ], id="history-search-col", xs=12, md=6, className="d-none d-md-block mt-2 mt-md-0"),
         ], className="mb-3"),
         dbc.Row([
             dbc.Col(html.Div(id="history-results-count", className="text-muted small")),
@@ -259,6 +269,41 @@ layout = html.Div([
 
 
 # ── Callbacks ─────────────────────────────────────────────────────────────────
+
+
+# Phones: the magnifier opens and closes the search box. Runs in the browser, so typing does not
+# make a server round trip. The box stays open while a search term is set, so you can always see
+# and clear what is filtering the list, and the icon is highlighted then. Opening puts the cursor
+# in the field.
+SEARCH_JS = """
+function(nClicks, value) {
+    var open = ((nClicks || 0) % 2) === 1;
+    var active = !!(value && String(value).trim());
+    var shown = open || active;
+    var trigger = window.dash_clientside.callback_context.triggered_id;
+    if (shown && trigger === 'history-search-toggle') {
+        setTimeout(function () {
+            var box = document.getElementById('history-search');
+            if (box) { box.focus(); }
+        }, 50);
+    }
+    return [
+        shown ? 'mt-2 mt-md-0' : 'd-none d-md-block mt-2 mt-md-0',
+        active ? 'btn btn-primary w-100' : 'btn btn-outline-secondary w-100',
+        shown ? 'true' : 'false'
+    ];
+}
+"""
+
+clientside_callback(
+    SEARCH_JS,
+    Output("history-search-col", "className"),
+    Output("history-search-toggle", "className"),
+    Output("history-search-toggle", "aria-expanded"),
+    Input("history-search-toggle", "n_clicks"),
+    Input("history-search", "value"),
+)
+
 
 @callback(
     Output("history-stat-cards", "children"),
