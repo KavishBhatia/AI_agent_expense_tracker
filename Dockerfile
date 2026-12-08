@@ -4,6 +4,9 @@ ENV PYTHONUNBUFFERED=1 PYTHONDONTWRITEBYTECODE=1 \
     EXPENSE_DB_PATH=/data/expenses.db TRIPS_DB_PATH=/data/trips.db
 
 COPY --from=ghcr.io/astral-sh/uv:latest /uv /usr/local/bin/uv
+# Timezone database for TZ=Europe/Berlin (docker-compose.yml); a no-op if the base image already has it
+RUN apt-get update && apt-get install -y --no-install-recommends tzdata \
+    && rm -rf /var/lib/apt/lists/*
 WORKDIR /app
 
 # Dependencies first (cached layer), exactly as locked in uv.lock

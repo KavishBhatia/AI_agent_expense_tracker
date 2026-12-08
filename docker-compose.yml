@@ -1,7 +1,11 @@
 # App + Caddy (automatic HTTPS). Set DOMAIN in .env, e.g. DOMAIN=myexpenses.duckdns.org
 #
-# Set APP_ENV=production plus APP_USERNAME, APP_PASSWORD_HASH and SECRET_KEY in .env (see
-# scripts/hash_password.py): the app then refuses to start without a login. Without them it is open.
+# APP_ENV=production is forced below (it wins over .env), so the app never starts without a login:
+# it refuses to start unless APP_USERNAME, APP_PASSWORD_HASH and SECRET_KEY are set in .env
+# (create them with scripts/hash_password.py, see .env.example). That also applies to a local
+# `docker compose up`: put the login values in your .env first.
+#
+# TZ is Europe/Berlin so "today" (date.today()) is right between midnight UTC and midnight in Germany.
 #
 # First start on Linux: create the data folder yourself and give it to the container user
 # (uid 1000, see Dockerfile). Otherwise Docker creates it as root and the app cannot write its DBs:
@@ -11,6 +15,8 @@ services:
     build: .
     env_file: .env
     environment:
+      APP_ENV: production
+      TZ: Europe/Berlin
       EXPENSE_DB_PATH: /data/expenses.db
       TRIPS_DB_PATH: /data/trips.db
       # Backups, their log and the Google Drive credentials/token live in the data folder too
@@ -19,6 +25,11 @@ services:
       EXPENSE_CONFIG_DIR: /data/config
     volumes:
       - ./data:/data
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"
     restart: unless-stopped
     expose:
       - "8050"
@@ -35,6 +46,11 @@ services:
       - caddy_data:/data
     depends_on:
       - app
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"
     restart: unless-stopped
 
 volumes:
