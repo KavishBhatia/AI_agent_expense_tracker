@@ -1,6 +1,6 @@
 # ExpenseAI
 
-A personal expense tracker with a conversational AI agent and a web dashboard. Log expenses by chatting naturally, import CSV history, scan receipts with Gemini Vision, and explore your spending through interactive charts.
+A personal expense tracker with a conversational AI agent and a web dashboard. Log expenses by chatting naturally, import CSV history, scan receipts with Gemini Vision, and explore your spending through interactive charts. It runs on your laptop, or on a small server behind a login so you can add expenses from your phone anywhere.
 
 ## Features
 
@@ -14,7 +14,8 @@ A personal expense tracker with a conversational AI agent and a web dashboard. L
 | **Trips** | Track expenses per trip in a separate database: add manually or import CSV, edit, and get duplicate detection plus a daily chart. Deleting a trip or a single trip expense shows an **Undo** toast, like the main expenses. |
 | **Budgets** | Set a monthly limit per category; the dashboard shows progress bars and alerts. |
 | **Recurring** | Add fixed costs (rent, subscriptions, insurance) once; they are added automatically every week, month or year. Shows your normalised monthly cost of everything recurring next to this month's real spending. Pause, resume, edit or end an item any time. |
-| **Backup** | Daily backup of both databases, locally and to Google Drive (see `scripts/`). |
+| **Backup** | Daily backup of both databases, locally and to Google Drive (see `scripts/`; on a server a nightly cron job runs it, see the [deploy guide](docs/deploy-oracle.md)). |
+| **Login** | Optional username and password for the whole app (every page and callback), with a lockout after repeated failures. Required when running online. |
 
 ## Tech stack
 
@@ -23,6 +24,8 @@ A personal expense tracker with a conversational AI agent and a web dashboard. L
 - **Charts** — Plotly
 - **Database** — SQLite (auto-created on first run, no setup needed)
 - **Data** — pandas
+- **Login** — Flask signed session cookie, scrypt password hash (`werkzeug.security`)
+- **Online** — Docker, gunicorn (one worker), Caddy for automatic HTTPS
 
 ## Setup
 
@@ -59,22 +62,38 @@ Expenses saved this way are flagged (`source` = `chat_backup_ai` / `chat_offline
 uv run python app.py
 ```
 
-Open [http://localhost:8050](http://localhost:8050). The server settings come from the environment: `HOST` (default `127.0.0.1`), `PORT` (default `8050`) and `APP_DEBUG=1` for Flask debug mode and auto-reload (off by default). `GET /healthz` returns `{"status": "ok"}` for uptime checks. For running online, the repo has a `Dockerfile` (gunicorn, one worker) and a `docker-compose.yml` with Caddy for HTTPS; on a Linux server run `mkdir -p data && sudo chown 1000:1000 data` before the first `docker compose up` (the container runs as uid 1000).
+Open [http://localhost:8050](http://localhost:8050). The server settings come from the environment: `HOST` (default `127.0.0.1`), `PORT` (default `8050`) and `APP_DEBUG=1` for Flask debug mode and auto-reload (off by default). `GET /healthz` returns `{"status": "ok"}` for uptime checks.
 
 The SQLite databases (`expenses.db`, `trips.db`) are created automatically on first launch **in the project folder**, no matter which directory you start the app from. To keep them elsewhere, set `EXPENSE_DB_PATH` and/or `TRIPS_DB_PATH` (in `.env` or the environment); the backup script honours the same variables.
 
-**Login.** Set `APP_USERNAME`, `APP_PASSWORD_HASH` and `SECRET_KEY` in `.env` (run `uv run python scripts/hash_password.py` to create the hash and a secret) and every page and callback needs a login; five wrong attempts lock that address out for 15 minutes. With `APP_ENV=production` the app refuses to start without them. Without credentials (the default on your laptop) the app stays open as before. A **Log out** link is in the tools drawer.
+## Login
 
-**Running it online.** Step-by-step server guide (Oracle Always Free VM, free HTTPS name, nightly backups, restore, updates): [docs/deploy-oracle.md](docs/deploy-oracle.md).
+Set `APP_USERNAME`, `APP_PASSWORD_HASH` and `SECRET_KEY` in `.env` and every page and callback needs a login. Create the hash and a secret with `uv run python scripts/hash_password.py` (it asks for the password, which is never stored; keep the single quotes it prints around the values). Five wrong attempts lock that address out for 15 minutes. With `APP_ENV=production` the app refuses to start without these values. Without credentials (the default on your laptop) the app stays open as before. A **Log out** link is in the tools drawer. Do not set `APP_ENV=production` on the laptop: the Secure cookie would break login over plain `http://localhost`.
+
+To change the password, make a new hash, replace `APP_PASSWORD_HASH` and restart; all sessions end.
+
+## Running online
+
+The repo has a `Dockerfile` (gunicorn, one worker, because the chat session and the recurring catch-up live in memory), a `docker-compose.yml` with Caddy for automatic HTTPS, and the data in a `./data` folder. On a Linux server run `mkdir -p data && sudo chown 1000:1000 data` before the first `docker compose up` (the container runs as uid 1000).
+
+| Guide | Covers |
+|---|---|
+| [docs/deploy-oracle.md](docs/deploy-oracle.md) | Step by step: Oracle Always Free VM, free HTTPS name, `.env`, moving your data, nightly backups with Google Drive, restore, updates |
+| [docs/security-and-operations.md](docs/security-and-operations.md) | What is protected and what is not, routine upkeep, what to do when something is wrong |
+| [docs/phone-usage.md](docs/phone-usage.md) | Opening the app on a phone, home-screen shortcut, what the messages mean |
+
+Once the app runs online, add expenses there only; a second copy on the laptop would drift apart.
 
 ## Project structure
 
 ```
 AI_agent_expense_tracker/
-├── app.py                          # Dash entry point
+├── app.py                          # Dash entry point (login and /healthz hooks)
 ├── pyproject.toml
 ├── uv.lock
 ├── .env.example
+├── Dockerfile / docker-compose.yml / Caddyfile   # container, HTTPS proxy, data volume
+├── docs/                           # deploy guide, security and operations, phone usage
 ├── pages/                          # Dash multi-page UI
 │   ├── dashboard.py
 │   ├── add_expense.py
@@ -89,6 +108,9 @@ AI_agent_expense_tracker/
 ├── expense_tracker_agent/          # Backend package
 │   ├── agent.py                    # ADK root agent
 │   ├── tools.py                    # Agent tools (add, list, calculate…)
+│   ├── auth.py                     # Login: config, guard, lockout, /login and /logout
+│   ├── config.py                   # HOST / PORT / APP_DEBUG
+│   ├── paths.py                    # Database and backup locations (env overrides)
 │   ├── db.py                       # SQLite layer (expenses.db)
 │   ├── recurring.py                # Recurring expenses: schedule, catch-up, monthly cost
 │   ├── trip_db.py                  # SQLite layer (trips.db)
@@ -99,7 +121,7 @@ AI_agent_expense_tracker/
 │   ├── receipt_scanner.py          # Gemini Vision receipt parsing
 │   ├── charts.py                   # Plotly figure builders
 │   └── agent_bridge.py             # Sync bridge from Dash → async ADK
-├── scripts/                        # Backup script and schedule installers
+├── scripts/                        # Backup script, schedule installers, hash_password.py
 ├── specs/                          # Plan, spec, data model, tool contracts
 └── tests/
     ├── test_db.py
@@ -118,6 +140,9 @@ AI_agent_expense_tracker/
     ├── test_recurring.py
     ├── test_pages_recurring.py
     ├── test_backup_script.py
+    ├── test_auth.py
+    ├── test_prod_config.py
+    ├── test_paths.py
     ├── test_pages_*.py             # Dash page callbacks (budgets, trips, dashboard, history, import, scan…)
     └── test_receipt_scanner.py
 ```

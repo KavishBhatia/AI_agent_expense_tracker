@@ -82,6 +82,8 @@ cd AI_agent_expense_tracker
 mkdir -p data/config && sudo chown -R 1000:1000 data     # the container runs as uid 1000
 ```
 
+`data/` now belongs to uid 1000, not to your login user (`ubuntu`), so **later commands that write into it need `sudo`** (copying databases or credentials in, for example). Reading works without it.
+
 Create the login values **on your laptop** (so the password never touches the server in plain text):
 
 ```bash
@@ -104,16 +106,37 @@ The app refuses to start in production without the three login values. `.env` is
 
 ## 5. Move your existing data (optional but usual)
 
-On the laptop, make consistent copies (safe while the app runs) and upload them:
+**One rule afterwards: the server is the only place you add expenses.** Two copies of the database drift apart and nothing merges them back. Keep the laptop files as a backup, but stop using the laptop app for new entries.
 
-```bash
-sqlite3 expenses.db ".backup /tmp/expenses.db"
-sqlite3 trips.db    ".backup /tmp/trips.db"
-scp /tmp/expenses.db /tmp/trips.db ubuntu@<public-ip>:AI_agent_expense_tracker/data/
-ssh ubuntu@<public-ip> 'sudo chown 1000:1000 ~/AI_agent_expense_tracker/data/*.db'
-```
+The first start created empty databases in `data/`; this replaces them. Do it after the login works.
 
-Keep the laptop copies until the online app has been checked. Starting with an empty `data/` also works; the app creates fresh databases.
+1. On the laptop, make consistent copies (safe while the local app runs) and note the row count:
+   ```bash
+   cd ~/hobby/AI_agent_expense_tracker
+   sqlite3 expenses.db ".backup /tmp/expenses_export.db"
+   sqlite3 trips.db    ".backup /tmp/trips_export.db"
+   sqlite3 /tmp/expenses_export.db "select count(*) from expenses where deleted=0"
+   ```
+2. Upload to the server's `/tmp`:
+   ```bash
+   scp -i ~/.ssh/oracle_expenseai /tmp/expenses_export.db /tmp/trips_export.db ubuntu@<public-ip>:/tmp/
+   ```
+3. On the server, stop the app, keep a copy of what is there, swap the files in and start again:
+   ```bash
+   cd ~/AI_agent_expense_tracker
+   docker compose stop app
+   sudo mkdir -p data/pre-import && sudo cp data/*.db data/pre-import/
+   sudo cp /tmp/expenses_export.db data/expenses.db
+   sudo cp /tmp/trips_export.db    data/trips.db
+   sudo chown 1000:1000 data/*.db
+   docker compose start app
+   ```
+4. Compare the count on the server with the one from step 1:
+   ```bash
+   docker compose exec -T app uv run --no-sync python -c "import sqlite3; print(sqlite3.connect('/data/expenses.db').execute('select count(*) from expenses where deleted=0').fetchone()[0])"
+   ```
+5. Click through History, Dashboard, Budgets, Trips and Recurring in the browser, add and delete a test expense, then `docker compose restart app` and check it is all still there.
+6. Delete the exports, which hold your financial data: `rm /tmp/expenses_export.db /tmp/trips_export.db` on both machines.
 
 ## 6. Start
 
@@ -132,28 +155,46 @@ Certificates: Caddy asks Let's Encrypt on the first request; allow a minute. If 
 
 ## 7. Nightly backups
 
-The script makes a consistent copy of both databases into `data/backups/` (30 days kept) and, if configured, uploads it to Google Drive. Run once by hand:
+Each run of the script makes a consistent copy of both databases in `data/backups/` on the server (30 days kept) **and**, when the Google credentials are present, uploads the same files to the Google Drive folder `ExpenseTrackerBackups`. The local copy is for quick restores; the Drive copy survives losing the server. `--local` skips the upload.
+
+Run once by hand:
 
 ```bash
 docker compose exec -T app uv run --no-sync python scripts/backup_db.py --local
 ls data/backups
 ```
 
-**Google Drive copy (off the server):** if your laptop already uploads backups, `~/.config/expense_tracker/` has `credentials.json` and `gdrive_token.json` (otherwise run `uv run python scripts/backup_db.py --auth` on the laptop first). Copy both to the server:
+**Switch off the laptop's backup schedule first** (`bash scripts/uninstall_backup_schedule.sh` on the laptop). Laptop and server upload files with the same names (`expenses_<date>.db`) to the same Drive folder, and the later upload overwrites the earlier one, so a stale laptop database could replace the server's good backup.
+
+**Google Drive copy:** if your laptop already uploaded backups, `~/.config/expense_tracker/` holds `credentials.json` and `gdrive_token.json` (otherwise run `uv run python scripts/backup_db.py --auth` on the laptop first). Copy them through `/tmp`, because `data/config` belongs to uid 1000:
 
 ```bash
-scp ~/.config/expense_tracker/credentials.json ~/.config/expense_tracker/gdrive_token.json \
-    ubuntu@<public-ip>:AI_agent_expense_tracker/data/config/
-ssh ubuntu@<public-ip> 'sudo chown 1000:1000 ~/AI_agent_expense_tracker/data/config/*'
+scp -i ~/.ssh/oracle_expenseai ~/.config/expense_tracker/credentials.json ~/.config/expense_tracker/gdrive_token.json ubuntu@<public-ip>:/tmp/
+# then on the server
+cd ~/AI_agent_expense_tracker
+sudo cp /tmp/credentials.json /tmp/gdrive_token.json data/config/
+sudo chown 1000:1000 data/config/* && sudo chmod 600 data/config/*
+rm /tmp/credentials.json /tmp/gdrive_token.json
+docker compose exec -T app uv run --no-sync python scripts/backup_db.py
 ```
 
-The token is limited to files the app itself created in Drive (`drive.file` scope). Test: `docker compose exec -T app uv run --no-sync python scripts/backup_db.py` (without `--local`) and look in the `ExpenseTrackerBackups` Drive folder.
+The full run should log `Google Drive: uploaded ...` (or `updated`); check the Drive folder. The token only covers files the app itself created in Drive (`drive.file` scope). If a later run says the token cannot be refreshed (a Google OAuth app in "Testing" mode can expire tokens after about a week), run `--auth` on the laptop again and copy the new `gdrive_token.json` over the same way.
 
-Schedule it with cron on the server (`crontab -e`):
+**Schedule it with cron.** Put the command in a small script, so the cron line stays short and cannot be split by the editor (a split line gives "bad minute"):
 
+```bash
+cat > ~/expenseai_backup.sh <<'EOF'
+#!/bin/sh
+cd "$HOME/AI_agent_expense_tracker" && docker compose exec -T app uv run --no-sync python scripts/backup_db.py
+EOF
+chmod +x ~/expenseai_backup.sh
+~/expenseai_backup.sh                      # run once by hand first
+crontab -e                                 # add exactly this one line:
+# 0 2 * * * $HOME/expenseai_backup.sh >> $HOME/backup-cron.log 2>&1
+crontab -l                                 # confirm it is listed
 ```
-0 2 * * * cd $HOME/AI_agent_expense_tracker && docker compose exec -T app uv run --no-sync python scripts/backup_db.py >> data/backup-cron.log 2>&1
-```
+
+Next morning: `tail ~/backup-cron.log` and `ls ~/AI_agent_expense_tracker/data/backups`. The app's **Backup** page shows the last local and Drive backups from the same folder and log.
 
 ## 8. Restore from a backup
 
@@ -182,10 +223,22 @@ Roll back with `git checkout <previous-commit>` and the same `docker compose up 
 
 ## 10. Change the password or lock everything down
 
-- New password: run `scripts/hash_password.py` on the laptop, replace `APP_PASSWORD_HASH` in the server's `.env`, run `docker compose up -d`. All existing sessions end.
+- New password: run `scripts/hash_password.py` on the laptop, replace `APP_PASSWORD_HASH` in the server's `.env` (keep the single quotes), run `docker compose up -d` (no rebuild needed). All existing sessions end. A forgotten password has no reset: do the same with a new one; you only need access to the server.
 - Locked out by five wrong attempts: wait 15 minutes, or `docker compose restart app` (the lockout lives in memory).
 - Rotate an API key: edit `.env`, `docker compose up -d`.
 - The VM is yours to keep patched: `sudo apt-get update && sudo apt-get -y upgrade` now and then, and `docker compose pull caddy && docker compose up -d` for Caddy.
+
+## What the `.env` values are
+
+| Value | Meaning |
+|---|---|
+| `DOMAIN` | Your DuckDNS name; Caddy gets the HTTPS certificate for it |
+| `APP_ENV=production` | Makes the cookie Secure, trusts Caddy's forwarded address and refuses to start without a login. Do not set it on the laptop (the Secure cookie would break login over plain `http://localhost`) |
+| `APP_USERNAME`, `APP_PASSWORD_HASH` | The login. The hash is made by `scripts/hash_password.py` and may be reused from the laptop; keep it in single quotes |
+| `SECRET_KEY` | Random string that signs the login cookie, at least 32 characters (`python3 -c "import secrets; print(secrets.token_hex(32))"`). Not the password and not used to encrypt data. Changing it logs everyone out once. Use a different value than the laptop |
+| `GOOGLE_API_KEY`, `GROQ_API_KEY` | The AI providers (Groq only as backup) |
+
+Write plain values: no `<` `>` or placeholder text. See also [security-and-operations.md](security-and-operations.md) and [phone-usage.md](phone-usage.md).
 
 ## Troubleshooting
 
@@ -197,3 +250,5 @@ Roll back with `git checkout <previous-commit>` and the same `docker compose up 
 | Logged out after every restart | `SECRET_KEY` missing or changing; it must be set in `.env` |
 | Chat says Gemini unavailable | Check `GOOGLE_API_KEY`; the Groq backup and the offline rules still save the expense |
 | Backup finds no Drive token | Copy the token and credentials as in section 7 |
+| `Permission denied` writing into `data/` | It belongs to uid 1000; use `sudo` for the copy, then `sudo chown 1000:1000` the files |
+| `bad minute` when saving the crontab | The line was split or extra text was pasted; use the script and single line from section 7 |

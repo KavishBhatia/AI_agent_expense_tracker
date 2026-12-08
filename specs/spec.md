@@ -1,10 +1,10 @@
 # Feature Spec: ExpenseAI
 
-**Last refreshed**: 2026-11-23 (the original 2026-06-03 CSV-era spec is in git history)
+**Last refreshed**: 2026-12-08 (the original 2026-06-03 CSV-era spec is in git history)
 
 ## Overview
 
-A local, single-user expense tracker with two ways in: a conversational Gemini agent and a Dash web UI. Expenses are stored in SQLite and explored through charts, history, budgets and trips.
+A single-user expense tracker (on the laptop, or on a small server behind a login) with two ways in: a conversational Gemini agent and a Dash web UI. Expenses are stored in SQLite and explored through charts, history, budgets and trips.
 
 ## Requirements
 
@@ -64,9 +64,16 @@ A local, single-user expense tracker with two ways in: a conversational Gemini a
 - Five failed logins from one address lock that address out for 15 minutes; wrong user and wrong password give the same answer. Behind the Caddy proxy (production) the forwarded visitor address is used.
 - With `APP_ENV=production` the app refuses to start without `APP_USERNAME`, `APP_PASSWORD_HASH` and `SECRET_KEY` (at least 32 characters). Without credentials and outside production the app stays open, as on the laptop.
 
+### R12 — Running online
+- The app runs in a container (`Dockerfile`, one gunicorn worker) behind Caddy, which serves HTTPS with an automatically renewed certificate; only ports 80 and 443 are published. `GET /healthz` is a data-free liveness check.
+- The databases, their backups, the backup log and the Google Drive credentials live in one data folder (`/data` in the container, `./data` on the host, owned by uid 1000).
+- A host cron job runs the backup script nightly: a dated local copy in `data/backups/` plus the Google Drive upload. The Backup page reads the same locations (`EXPENSE_BACKUP_DIR`, `EXPENSE_BACKUP_LOG`).
+- The server is then the only place expenses are added; the laptop copy is kept only as a backup.
+- Guides: `docs/deploy-oracle.md`, `docs/security-and-operations.md`, `docs/phone-usage.md`.
+
 ## Constraints
 - Single-user, personal scale (hundreds to low thousands of rows).
 - Python >=3.11, managed with `uv`; `GOOGLE_API_KEY` is required for the agent, categoriser fallback and receipt scan; `GROQ_API_KEY` is optional (backup AI). `.env` is loaded by `app.py`.
 
 ## Out of Scope
-- Multi-user accounts, cloud-hosted storage, mobile apps, bank-feed integration.
+- Multi-user accounts, a managed cloud database, native mobile apps, bank-feed integration. (A phone shortcut that adds expenses after Apple Pay payments is planned, not built.)
