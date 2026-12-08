@@ -87,3 +87,37 @@ class TestNothingBlueLeft:
     def test_own_chat_bubble_is_teal(self):
         from pages.add_expense import _bubble
         assert _bubble("hi", True).style["background"] == TEAL
+
+
+class TestDashComponents:
+    def test_dash_interactive_colour_is_teal_not_purple(self):
+        """Sliders (handle and filled track) take their colour from this Dash variable."""
+        body = rule(":root")
+        assert has(body, "--Dash-Fill-Interactive-Strong", TEAL)
+        assert "7f4bc4" not in CSS.lower()
+
+
+class TestBudgetSliders:
+    def test_every_budget_slider_has_the_slider_class(self):
+        from pages import budgets
+        sliders = [n for n in _walk(budgets._slider_rows(budgets._PRIMARY_CATEGORIES, {}))
+                   if type(n).__name__ == "Slider"]
+        assert len(sliders) == len(budgets._PRIMARY_CATEGORIES)
+        assert all("budget-slider" in s.className for s in sliders)
+
+    def test_room_above_the_slider_for_the_value_bubble(self):
+        """The bubble pops up above the handle; without room it covers the category name."""
+        body = rule(".budget-slider")
+        m = re.search(r"margin-top:\s*(\d+)px", body)
+        assert m and int(m.group(1)) >= 28
+
+
+def _walk(nodes):
+    stack = list(nodes) if isinstance(nodes, (list, tuple)) else [nodes]
+    while stack:
+        n = stack.pop(0)
+        yield n
+        ch = getattr(n, "children", None)
+        if ch is None:
+            continue
+        stack.extend(ch if isinstance(ch, (list, tuple)) else [ch])

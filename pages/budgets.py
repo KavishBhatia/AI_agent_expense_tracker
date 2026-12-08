@@ -40,7 +40,7 @@ def _slider_rows(cats: list, budgets: dict) -> list:
                     value=budgets.get(cat, 0),
                     marks=_SLIDER_MARKS,
                     tooltip={"placement": "top", "always_visible": True},
-                    className="mb-2",
+                    className="mb-2 budget-slider",
                 ),
                 html.Small("Drag to 0 to remove limit", className="text-muted"),
             ], md=6, className="mb-4"))
