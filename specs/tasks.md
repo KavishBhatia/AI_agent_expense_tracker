@@ -61,7 +61,8 @@
 - [x] Username + password login with lockout and a closed-by-default guard (PR #53)
 - [x] Server guide, Linux-ready backup script, Backup page follows the configured paths (PR #54)
 - [x] App running on an Oracle Always Free VM with HTTPS and the login
-- [ ] Existing data moved and verified on the server (row counts match, pages checked)
-- [ ] Nightly cron backup verified, including the Google Drive upload and one test restore
+- [x] Existing data moved and verified on the server (row counts match)
+- [x] Nightly cron backup installed and a backup run verified (local copy and Google Drive upload)
+- [ ] One test restore from a backup on the server (deploy guide, section 8)
 - [x] Documentation refresh: deploy guide lessons, security and operations, phone usage
 - [ ] Apple Pay shortcut: token-protected `POST /api/expense` that reuses the chat pipeline (planned PR 4)
