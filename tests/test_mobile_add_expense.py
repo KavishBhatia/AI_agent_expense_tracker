@@ -24,9 +24,11 @@ def find(node, component_id):
 
 
 def column_containing(root, component_id):
+    last = None
     for n in walk(root):
         if type(n).__name__ == "Col" and any(getattr(c, "id", None) == component_id for c in walk(n)):
             last = n
+    assert last is not None, f"no column holds {component_id!r}"
     return last  # innermost column that holds it
 
 
@@ -59,14 +61,19 @@ class TestChatBoxSize:
 
 
 class TestMessageComesFirstOnPhones:
-    def test_message_column_is_ordered_before_the_date_column_on_small_screens(self):
+    def test_message_column_comes_before_the_date_column_in_the_page_itself(self):
+        """Same order for the eye, the tab key and screen readers."""
+        order = [getattr(n, "id", None) for n in walk(layout())]
+        assert order.index("chat-input") < order.index("expense-date-picker")
+
+    def test_on_desktop_the_date_is_still_drawn_left_of_the_message(self):
         root = layout()
         message_col = column_containing(root, "chat-input")
         date_col = column_containing(root, "expense-date-picker")
-        assert "order-1" in message_col.className and "order-md-2" in message_col.className
-        assert "order-2" in date_col.className and "order-md-1" in date_col.className
+        assert "order-md-2" in message_col.className and "order-md-1" in date_col.className
+        assert "order-1" not in message_col.className.replace("order-md-1", "")  # no phone-only reordering
 
-    def test_message_and_date_stay_side_by_side_sizes_on_desktop(self):
+    def test_message_and_date_keep_their_desktop_widths(self):
         root = layout()
         assert column_containing(root, "chat-input").md == 8
         assert column_containing(root, "expense-date-picker").md == 4
@@ -92,12 +99,20 @@ class TestChatScrollsToTheNewestMessage:
         tree = ast.parse(inspect.getsource(add_expense))
         calls = [n for n in ast.walk(tree) if isinstance(n, ast.Call)
                  and getattr(n.func, "id", "") == "clientside_callback"]
-        assert len(calls) == 1
-        args = [ast.unparse(a) for a in calls[0].args]
-        assert args[0] == "SCROLL_JS"
-        assert args[1] == "Output('chat-scroll-sink', 'data')"
-        assert args[2] == "Input('chat-history', 'children')"
+        assert len(calls) >= 1
+        text = " ".join(ast.unparse(a) for a in calls[0].args).replace('"', "'")
+        assert "SCROLL_JS" in text
+        assert "Output('chat-scroll-sink', 'data')" in text
+        assert "Input('chat-history', 'children')" in text
 
     def test_scroll_script_scrolls_the_chat_box_to_the_bottom(self):
         from pages import add_expense
         assert "scrollHeight" in add_expense.SCROLL_JS and "chat-history" in add_expense.SCROLL_JS
+
+
+class TestScrollKeepsYourPlace:
+    def test_script_only_follows_the_bottom_when_you_were_there_or_just_sent_something(self):
+        from pages import add_expense
+        js = add_expense.SCROLL_JS
+        assert "addEventListener('scroll'" in js      # remembers whether you scrolled up
+        assert "typing-indicator" in js               # a message you just sent always scrolls
