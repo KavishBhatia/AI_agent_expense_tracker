@@ -13,6 +13,7 @@ from expense_tracker_agent.categoriser import ClassificationError
 from expense_tracker_agent.db import (
     delete_expense,
     expense_exists,
+    fetch_expense_items_by_parent_ids,
     fetch_expenses,
     find_parent_expense,
     insert_expense,
@@ -47,10 +48,11 @@ class TestInsertValidation(BaseDbTest):
 
     def test_sub_item_amount_is_validated(self):
         pid = insert_expense(5, "Groceries", "x", "Lidl", "2026-12-01")
-        for bad in (-1, math.nan, math.inf):
+        for bad in (math.nan, math.inf):
             with self.assertRaises(ValueError):
                 insert_expense_item(pid, bad, "beer", "Alcohol")
         insert_expense_item(pid, 0, "unpriced line", "Alcohol")   # receipt lines may lack a price
+        insert_expense_item(pid, -0.25, "Pfand", "Alcohol")        # ... or be a discount/deposit
 
 
 class TestReceiptSave(BaseDbTest):
@@ -196,9 +198,6 @@ class TestRecategoriseAllIsSafe(BaseDbTest):
         self.assertIs(f(0, 0, 0, False), dash.no_update)
 
 
-if __name__ == "__main__":
-    unittest.main()
-
 
 class TestOfflineFallbackKeepsWorking(BaseDbTest):
     def test_an_invalid_selected_date_falls_back_to_today_and_still_saves(self):
@@ -212,3 +211,70 @@ class TestOfflineFallbackKeepsWorking(BaseDbTest):
         msg, saved = fallback.save_offline("0 Edeka milk")
         self.assertFalse(saved)
         self.assertEqual(fetch_expenses(), [])
+
+
+class TestReviewFollowUps(BaseDbTest):
+    def test_a_receipt_with_a_discount_line_saves_completely(self):
+        from pages import scan_receipt as scan_page
+        data = {"merchant": "Edeka", "date": "2026-06-10", "total": 5.25,
+                "items": [{"description": "milk", "amount": 3.50, "category": "Groceries"},
+                          {"description": "Pfand", "amount": -0.25, "category": "Groceries"},
+                          {"description": "bread", "amount": 2.00, "category": "Groceries"}]}
+        result, _recent, store = scan_page.save_receipt(1, data, None)
+        self.assertEqual(result.color, "success", _text(result))
+        parent = fetch_expenses()[0]
+        items = fetch_expense_items_by_parent_ids([parent["id"]])[parent["id"]]
+        self.assertEqual(sorted(i["amount"] for i in items), [-0.25, 2.0, 3.5])
+
+    def test_a_line_amount_that_is_not_finite_is_still_refused(self):
+        pid = insert_expense(5, "Groceries", "x", "Lidl", "2026-12-01")
+        for bad in (math.nan, math.inf, -math.inf):
+            with self.assertRaises(ValueError):
+                insert_expense_item(pid, bad, "x", "Groceries")
+
+    def test_a_bad_row_in_the_legacy_csv_does_not_stop_start_up(self):
+        import tempfile
+        from pathlib import Path
+        from expense_tracker_agent.db import migrate_from_csv
+        text = ("date,merchant,category,amount,description\n"
+                "2026-01-02,Lidl,Groceries,-12.00,refund\n"
+                "01.12.2026,Lidl,Groceries,5.00,bad date\n"
+                "2026-01-04,Lidl,Groceries,abc,bad amount\n"
+                "2026-01-05,Edeka,Groceries,4.80,milk\n")
+        with tempfile.TemporaryDirectory() as d:
+            path = Path(d) / "expenses.csv"
+            path.write_text(text)
+            self.assertEqual(migrate_from_csv(path), 1)
+        self.assertEqual([e["merchant"] for e in fetch_expenses()], ["Edeka"])
+
+    def test_only_a_plain_yyyy_mm_dd_date_is_accepted(self):
+        for bad in ("20261201", "2026-W49-1", "2026-12-1"):
+            with self.subTest(date=bad):
+                self.assertTrue(tools.add_expense(5, "x", "Groceries", "Lidl", bad).startswith("Error"))
+                with self.assertRaises(ValueError):
+                    insert_expense(5, "Groceries", "x", "Lidl", bad)
+        self.assertTrue(tools.add_expense(5, "x", "Groceries", "Lidl", "2026-12-01").startswith("Added"))
+
+    def test_the_offline_fallback_also_ignores_a_non_plain_date(self):
+        from expense_tracker_agent import fallback
+        msg, saved = fallback.save_offline("4.80 Edeka milk", "20261201")
+        self.assertTrue(saved, msg)
+        self.assertRegex(fetch_expenses()[0]["date"], r"^\d{4}-\d{2}-\d{2}$")
+
+    def test_the_chat_can_add_a_zero_priced_item_like_a_receipt_can(self):
+        pid = insert_expense(5, "Groceries", "x", "Lidl", "2026-12-01")
+        self.assertTrue(tools.add_expense_item(pid, 0, "free sample", "Groceries").startswith("Added"))
+
+    def test_a_csv_row_with_an_unexpected_category_is_imported_as_miscellaneous(self):
+        out = tools.import_csv_row("2026-12-01", 3.0, "Lidl", "Gemini-invented")
+        self.assertTrue(out.startswith("Imported"), out)
+        self.assertEqual(fetch_expenses()[0]["category"], "Miscellaneous")
+
+    def test_the_confirm_text_names_exactly_what_is_protected(self):
+        body = " ".join(_text(n) for n in _walk(import_page.layout) if isinstance(n, dbc.ModalBody))
+        self.assertNotIn("edited yourself", body)
+        self.assertIn("offline", body.lower())
+
+
+if __name__ == "__main__":
+    unittest.main()

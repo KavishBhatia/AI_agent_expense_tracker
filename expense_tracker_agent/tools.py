@@ -141,7 +141,7 @@ def add_expense_item(
     if parent_id not in existing_ids:
         return f"Error: expense #{parent_id} not found."
     try:
-        validate_expense_fields(amount, category)
+        validate_expense_fields(amount, category, allow_zero=True)   # unpriced lines are fine, as on receipts
     except ValueError as exc:
         return f"Error: not saved — {exc}."
     iid = insert_expense_item(parent_id, amount, description, category)
@@ -197,6 +197,8 @@ def import_csv_row(date: str, amount: float, merchant: str, category: str = "Mis
     Returns:
         'Imported' or 'Skipped (duplicate)' message.
     """
+    if category not in CATEGORIES:
+        category = "Miscellaneous"   # an AI-chosen category outside our list must not fail an otherwise good row
     try:
         validate_expense_fields(amount, category, date)
     except ValueError as exc:

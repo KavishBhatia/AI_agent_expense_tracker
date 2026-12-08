@@ -50,8 +50,8 @@ layout = html.Div([
     dbc.Modal([
         dbc.ModalHeader(dbc.ModalTitle("Re-categorise all expenses?")),
         dbc.ModalBody(
-            "Gemini will choose a new category for every expense. Expenses you edited yourself "
-            "are left alone. If Gemini is unavailable, nothing is changed. This cannot be undone."
+            "Gemini will choose a new category for every expense. Expenses you corrected after "
+            "an offline save are left alone. If Gemini is unavailable, nothing is changed. This cannot be undone."
         ),
         dbc.ModalFooter([
             dbc.Button("Cancel", id="recategorise-cancel-btn", color="secondary", outline=True),
@@ -278,11 +278,11 @@ def recategorise_all(n_clicks):
     if not all_rows:
         return dbc.Alert("No expenses in the database yet.", color="info", dismissable=True)
 
-    # Expenses the user edited by hand keep their category.
+    # Expenses the user corrected after an offline save (marked reviewed) keep their category.
     rows = [r for r in all_rows if r.get("source") != SOURCE_REVIEWED]
     skipped = len(all_rows) - len(rows)
     if not rows:
-        return dbc.Alert("Every expense was edited by you, so there is nothing to re-categorise.",
+        return dbc.Alert("Every expense was already reviewed by you, so there is nothing to re-categorise.",
                          color="info", dismissable=True)
 
     items_by_parent_id = fetch_expense_items_by_parent_ids([r["id"] for r in rows])
@@ -306,7 +306,7 @@ def recategorise_all(n_clicks):
     for row, cat in zip(rows, categories):
         update_expense_category(row["id"], cat)
 
-    kept = f" {skipped} you edited yourself {'was' if skipped == 1 else 'were'} skipped." if skipped else ""
+    kept = f" {skipped} you had reviewed {'was' if skipped == 1 else 'were'} skipped." if skipped else ""
     return dbc.Alert(
         f"Done — re-categorised {len(rows)} expense{'s' if len(rows) != 1 else ''} with AI.{kept}",
         color="success", dismissable=True,

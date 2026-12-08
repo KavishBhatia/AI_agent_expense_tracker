@@ -40,7 +40,8 @@ def save_offline(text: str, selected_date: Optional[str] = None) -> tuple[str, b
     date_override = (selected_date or "")[:10] or None
     if date_override:
         try:
-            _date.fromisoformat(date_override)
+            if _date.fromisoformat(date_override).isoformat() != date_override:
+                raise ValueError(date_override)   # '20261201' parses but is not YYYY-MM-DD
         except ValueError:
             date_override = None        # not a real date: use the text's own date, else today
 
