@@ -13,7 +13,7 @@ A personal expense tracker: a Dash multi-page web app plus a Google ADK chat age
 - **Dev**: `pytest>=8` (tests are `unittest`-style classes run under pytest)
 - **Model**: Gemini 2.5 Flash, used by the agent, the categoriser fallback and the receipt scanner; optional Groq (open-weight `openai/gpt-oss-20b`, OpenAI-style HTTPS API via `httpx`) as backup extraction when Gemini fails
 - **Setup**: `uv sync --dev`; copy `.env.example` to `.env` and set `GOOGLE_API_KEY`
-- **Run**: `uv run python app.py` (http://localhost:8050); `expense_start.command` / `expense_stop.command` are macOS launchers; settings `HOST`/`PORT`/`APP_DEBUG` (`expense_tracker_agent/config.py`), `GET /healthz`, container via `Dockerfile` + `docker-compose.yml` + `Caddyfile` (one gunicorn worker, data in `/data`)
+- **Run**: `uv run python app.py` (http://localhost:8050); settings `HOST`/`PORT`/`APP_DEBUG` (`expense_tracker_agent/config.py`), `GET /healthz`, container via `Dockerfile` + `docker-compose.yml` + `Caddyfile` (one gunicorn worker, data in `/data`)
 - **Test**: `uv run pytest tests/ -v`
 - **Constraints**: single-user (optional login, can run online), personal scale
 
@@ -64,7 +64,9 @@ tests/                         # test_db, test_tools, test_trip_db, test_receipt
 docs/deploy-oracle.md             # server guide: Oracle VM, HTTPS, data move, backups, restore, updates
 docs/security-and-operations.md   # protection, limits, routine upkeep
 docs/phone-usage.md               # using the app from a phone
-docs/superpowers/{specs,plans}/ # design docs for v2, history page, categoriser, trips
+docs/ios-shortcut.md              # Apple Pay Shortcut setup
+docs/archive/{specs,plans}/       # early design docs (v2, history page, categoriser, trips)
+docs/linkedin/                    # LinkedIn series about the project, with its images
 ```
 
 ## Data Model
