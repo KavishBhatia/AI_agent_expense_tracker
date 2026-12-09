@@ -80,6 +80,8 @@ app.layout = html.Div(
         # Global stores — available to callbacks on any page
         dcc.Store(id="expense-deleted-store"),
         dcc.Store(id="last-deleted-store"),
+        # ticks every second while the undo list is not empty; each tick drops entries older than 10 s
+        dcc.Interval(id="undo-toast-timer", interval=1_000, n_intervals=0, disabled=True),
         dcc.Store(id="budget-updated-store"),
         dcc.Store(id="pending-del-expense-id"),
         # Confirm-delete modal for main expenses

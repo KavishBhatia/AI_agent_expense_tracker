@@ -1,5 +1,6 @@
 # pages/recurring.py
 import json
+import threading
 from datetime import date, datetime
 
 import dash
@@ -7,7 +8,8 @@ import dash_bootstrap_components as dbc
 from dash import ALL, Input, Output, State, callback, dcc, html
 
 from expense_tracker_agent import recurring as rec
-from expense_tracker_agent.db import delete_recurring, fetch_recurring, fetch_recurring_item
+from expense_tracker_agent.db import delete_recurring, fetch_recurring, fetch_recurring_item, normalize_merchant
+from expense_tracker_agent.double_submit import is_recent
 from expense_tracker_agent.tools import CATEGORIES
 
 dash.register_page(__name__, path="/recurring", name="Recurring")
@@ -225,6 +227,25 @@ def open_recurring_modal(add_clicks, edit_clicks_list):
             item["category"], item["frequency"], item["start_date"], item["end_date"], "")
 
 
+DOUBLE_CLICK_SECONDS = 5      # an identical new item saved this recently is a double click
+_SAVE_LOCK = threading.Lock()
+
+
+def _just_created(amount, description, merchant, category, frequency, start, end) -> bool:
+    """Was an item with exactly these values created a moment ago (a double click on Save)?"""
+    try:
+        wanted = (float(amount), (description or "").strip(), normalize_merchant((merchant or "").strip() or None),
+                  category, frequency, str(start)[:10], (str(end)[:10] if end else None))
+    except (TypeError, ValueError):
+        return False
+    for item in fetch_recurring():
+        if is_recent(item["created_at"], DOUBLE_CLICK_SECONDS) and wanted == (
+                item["amount"], item["description"], item["merchant"], item["category"],
+                item["frequency"], item["start_date"], item["end_date"]):
+            return True
+    return False
+
+
 @callback(
     Output("recurring-modal", "is_open", allow_duplicate=True),
     Output("rec-feedback", "children", allow_duplicate=True),
@@ -251,7 +272,13 @@ def save_recurring(save_clicks, cancel_clicks, editing_id, amount, description, 
         return (dash.no_update,) * 4
     try:
         if editing_id is None:
-            rec.create_recurring(amount, category, description, merchant, frequency, start, end)
+            with _SAVE_LOCK:      # a double click must not create the item twice
+                if _just_created(amount, description, merchant, category, frequency, start, end):
+                    return (False,
+                            dbc.Alert("Already saved a moment ago.", color="info", dismissable=True,
+                                      className="py-1 small"),
+                            dash.no_update, dash.no_update)
+                rec.create_recurring(amount, category, description, merchant, frequency, start, end)
         else:
             rec.update_recurring_item(editing_id, amount, category, description, merchant,
                                       frequency, start, end)
