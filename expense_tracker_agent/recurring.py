@@ -159,20 +159,29 @@ def create_recurring(amount, category, description, merchant, frequency, start_d
 def update_recurring_item(recurring_id, amount, category, description, merchant, frequency,
                           start_date, end_date, today: Optional[date] = None) -> bool:
     """Edit an item. Amount/description/category changes only affect future occurrences;
-    changing the frequency or start date recomputes the next due date from today."""
+    changing the frequency or start date, or the end date of an item that had already ended,
+    recomputes the next due date from today (no back-fill)."""
     today = today or date.today()
     current = fetch_recurring_item(recurring_id)
     if current is None:
         return False
     amount, description, start, end = _validate(
         amount, category, description, frequency, start_date, end_date)
-    if frequency == current["frequency"] and start.isoformat() == current["start_date"]:
+    end_iso = end.isoformat() if end else None
+    # An item that had already ended (its next_due is past its end date) and gets a different
+    # end date resumes with the next future occurrence; keeping next_due would back-fill every
+    # month since it ended. An item that is still active keeps next_due so pending catch-up
+    # (occurrences that fell due while the app was closed) is not lost.
+    was_ended = bool(current["end_date"]) and current["next_due"] > current["end_date"]
+    reanchor = was_ended and end_iso != current["end_date"]
+    if (frequency == current["frequency"] and start.isoformat() == current["start_date"]
+            and not reanchor):
         next_due = current["next_due"]
     else:
         next_due = start_schedule(start, frequency, today).isoformat()
     update_recurring(
         recurring_id, amount, category, description, _clean_merchant(merchant), frequency,
-        start.isoformat(), end.isoformat() if end else None, next_due,
+        start.isoformat(), end_iso, next_due,
     )
     generate_due_recurring(today)
     return True
