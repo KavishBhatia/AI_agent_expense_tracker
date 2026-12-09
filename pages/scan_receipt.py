@@ -46,10 +46,10 @@ layout = html.Div([
     # Static action buttons — shown/hidden via show_actions callback
     html.Div(
         id="receipt-actions",
-        className="mt-3 d-flex gap-2",
+        className="mt-3 gap-2",          # no d-flex here: it is !important and would beat the inline display
         style={"display": "none"},
         children=[
-            dbc.Button("Confirm & Save", id="receipt-confirm-btn", color="success", n_clicks=0),
+            dbc.Button("Confirm & Save", id="receipt-confirm-btn", color="primary", n_clicks=0),
             dbc.Button("Cancel", id="receipt-cancel-btn", color="secondary", outline=True, n_clicks=0),
         ],
     ),
@@ -60,7 +60,7 @@ layout = html.Div([
             dbc.ModalBody(id="receipt-date-modal-body"),
             dbc.ModalFooter([
                 dbc.Button("Edit date", id="receipt-date-edit-btn", color="secondary", outline=True, n_clicks=0),
-                dbc.Button("Date is correct — save", id="receipt-date-confirm-btn", color="success", n_clicks=0),
+                dbc.Button("Date is correct — save", id="receipt-date-confirm-btn", color="primary", n_clicks=0),
             ]),
         ],
         id="receipt-date-modal",
@@ -215,7 +215,7 @@ def use_today_date(n_clicks):
 def show_actions(data):
     """Show static action buttons only when a parsed receipt is available."""
     if data and "error" not in data:
-        return {}
+        return {"display": "flex"}
     return {"display": "none"}
 
 

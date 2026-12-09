@@ -545,7 +545,7 @@ class TestSmallScanCallbacks(unittest.TestCase):
         self.assertEqual(scan_page.use_today_date(1), date.today().isoformat())
 
     def test_show_actions_only_for_a_valid_receipt(self):
-        self.assertEqual(scan_page.show_actions({"merchant": "x"}), {})
+        self.assertEqual(scan_page.show_actions({"merchant": "x"}), {"display": "flex"})
         self.assertEqual(scan_page.show_actions({"error": "x"}), {"display": "none"})
         self.assertEqual(scan_page.show_actions(None), {"display": "none"})
 
