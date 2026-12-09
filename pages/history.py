@@ -9,6 +9,7 @@ import dash_bootstrap_components as dbc
 from dash import ALL, callback, clientside_callback, dcc, html, Input, Output, State
 
 from expense_tracker_agent.categoriser import ClassificationError, classify_expenses
+from expense_tracker_agent.csv_io import csv_safe
 from expense_tracker_agent.db import (
     OFFLINE_SOURCES,
     SOURCE_AI_RECHECKED,
@@ -638,7 +639,11 @@ def export_csv(n_clicks, category, keyword, kind="all"):
     fields = ["date", "merchant", "category", "amount", "description"]
     writer = csv.DictWriter(buf, fieldnames=fields, extrasaction="ignore")
     writer.writeheader()
-    writer.writerows(filtered)
+    text_fields = ("merchant", "category", "description")
+    writer.writerows(
+        {**row, **{f: csv_safe(row.get(f)) for f in text_fields}} for row in filtered
+    )
 
     filename = f"expenses_{category or 'all'}_{date.today().isoformat()}.csv"
-    return dcc.send_string(buf.getvalue(), filename)
+    # BOM: German Excel then reads the UTF-8 file with umlauts and the euro sign intact
+    return dcc.send_string("\ufeff" + buf.getvalue(), filename)

@@ -758,11 +758,11 @@ class TestImportCsv(BaseTripPageTest):
         self.run_import("date,amount,name\n13/05/2026,5,X\n")
         self.assertEqual(fetch_trip_expenses(self.tid)[0]["category"], "Miscellaneous")
 
-    def test_import_does_not_deduplicate_against_existing_expenses(self):
-        # Documents current behaviour: the CSV import (unlike the manual form) has no duplicate check.
+    def test_import_skips_rows_that_already_exist_in_the_trip(self):
         self.add(self.tid, 5.0, "X", date="2026-05-13")
-        self.run_import("date,amount,name\n13/05/2026,5,X\n")
-        self.assertEqual(len(fetch_trip_expenses(self.tid)), 2)
+        fb, *_ = self.run_import("date,amount,name\n13/05/2026,5,X\n")
+        self.assertEqual(len(fetch_trip_expenses(self.tid)), 1)
+        self.assertIn("1 duplicate skipped", _text(fb))
 
     def test_iso_dates_are_not_day_month_swapped(self):
         # Regression: pd.to_datetime(..., dayfirst=True) turned "2026-06-01" into 2026-01-06.

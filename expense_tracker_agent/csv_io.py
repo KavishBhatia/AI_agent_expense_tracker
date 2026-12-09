@@ -76,3 +76,15 @@ def parse_amount(raw) -> float:
     if not math.isfinite(value):
         raise ValueError(f"Not a number: {raw!r}")
     return value
+
+
+_FORMULA_START = ("=", "+", "-", "@", "\t", "\r")
+
+
+def csv_safe(value):
+    """Make a text cell safe to open in Excel/Sheets: a cell starting with = + - @ (or a tab or
+    carriage return) is run as a formula there, so such text gets a leading quote. Numbers and
+    None are returned unchanged (a negative amount must stay a number)."""
+    if isinstance(value, str) and value.startswith(_FORMULA_START):
+        return "'" + value
+    return value

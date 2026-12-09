@@ -14,7 +14,7 @@ from expense_tracker_agent.csv_io import parse_amount, read_csv_bytes
 from expense_tracker_agent.dates import parse_csv_date
 from expense_tracker_agent.tools import CATEGORIES
 from expense_tracker_agent.trip_db import (
-    delete_trip_expense, fetch_trip, fetch_trip_expense, fetch_trip_expenses,
+    count_trip_expenses, delete_trip_expense, fetch_trip, fetch_trip_expense, fetch_trip_expenses,
     insert_trip_expense, restore_trip_expense, trip_expense_exists, update_trip_expense,
 )
 
@@ -32,8 +32,10 @@ def _expense_label(expense: dict | None, expense_id) -> str:
     name = expense.get("merchant") or expense.get("description") or "expense"
     return f"{name} €{expense['amount']:.2f}"
 
+
 _KNOWN_DATE_COLS = ["date", "datum", "day"]
 _KNOWN_COST_COLS = ["cost", "amount", "price", "spent", "kosten", "betrag", "preis"]
+MAX_IMPORT_AMOUNT = 1_000_000     # a typo like 1e30 must not wreck the trip total
 _KNOWN_NAME_COLS = [
     # most specific first — typical trip export column names
     "item",
@@ -498,11 +500,13 @@ def import_csv(contents, filename, trip_id, search):
 
     items = []
     skipped = 0
+    why = {"negative": 0, "zero": 0, "above the limit": 0, "unreadable": 0}
     for _, row in df.iterrows():
         try:
             amount = parse_amount(row[cost_col])  # handles 1,234.50 / 1.234,50 / currency symbols
-            if amount == 0:
+            if not 0 < amount <= MAX_IMPORT_AMOUNT:    # zero, negative (refund) or absurd
                 skipped += 1
+                why["zero" if amount == 0 else "negative" if amount < 0 else "above the limit"] += 1
                 continue
             merchant = str(row[name_col]).strip() if name_col else None
             if merchant in ("", "nan", "None", "NaN"):
@@ -513,29 +517,53 @@ def import_csv(contents, filename, trip_id, search):
         except Exception as exc:
             print(f"[trip import] skipped row: {exc}")
             skipped += 1
+            why["unreadable"] += 1
             continue
 
     print(f"[trip import] parsed {len(items)} valid rows, skipped {skipped}")
 
+    reasons = ", ".join(f"{n} {label}" for label, n in why.items() if n)
+    skipped_why = f" Skipped: {reasons}." if reasons else ""
+
     if not items:
+        hint = " Check that the amount column contains numbers." if why["unreadable"] else ""
         return dbc.Alert(
-            f"No valid rows found in CSV (skipped {skipped} rows). "
-            f"Check that the amount column contains numbers.",
+            f"No valid rows found in CSV (skipped {skipped} rows).{skipped_why}{hint}",
             color="warning",
         ), dash.no_update, dash.no_update
 
-    try:
-        categorised = classify_expenses(items)
-        # guard against API returning fewer items than expected
-        if not categorised or len(categorised) != len(items):
-            print(f"[trip import] classify_expenses returned {len(categorised) if categorised else 0} items for {len(items)} — falling back")
-            categorised = ["Miscellaneous"] * len(items)
-    except Exception as exc:
-        print(f"[trip import] classify_expenses failed: {exc} — falling back to Miscellaneous")
-        categorised = ["Miscellaneous"] * len(items)
+    # Rows already in the trip (a re-upload of the same file) are skipped. Looked up before inserting
+    # anything, so two identical purchases inside one file are both kept. Skipped rows are not sent
+    # to Gemini either.
+    # Counted, not just looked up: a trip holding one "Coffee 3.50" and a file with two of them
+    # imports the second; only as many file rows as the trip already holds are duplicates.
+    remaining: dict = {}
+    already_there = []
+    for it in items:
+        key = (it["date"], (it["merchant"] or "").lower(), round(it["amount"], 2))
+        if key not in remaining:
+            remaining[key] = count_trip_expenses(trip_id, it["date"], it["merchant"], it["amount"])
+        is_dup = remaining[key] > 0
+        if is_dup:
+            remaining[key] -= 1
+        already_there.append(is_dup)
+    duplicates = sum(already_there)
+    new_items = [it for it, exists in zip(items, already_there) if not exists]
+
+    categorised = []
+    if new_items:
+        try:
+            categorised = classify_expenses(new_items)
+            # guard against API returning fewer items than expected
+            if not categorised or len(categorised) != len(new_items):
+                print(f"[trip import] classify_expenses returned {len(categorised) if categorised else 0} items for {len(new_items)} — falling back")
+                categorised = ["Miscellaneous"] * len(new_items)
+        except Exception as exc:
+            print(f"[trip import] classify_expenses failed: {exc} — falling back to Miscellaneous")
+            categorised = ["Miscellaneous"] * len(new_items)
 
     inserted = 0
-    for item, category in zip(items, categorised):
+    for item, category in zip(new_items, categorised):
         insert_trip_expense(
             trip_id=trip_id,
             amount=item["amount"],
@@ -549,8 +577,10 @@ def import_csv(contents, filename, trip_id, search):
     print(f"[trip import] inserted {inserted} expenses into trip {trip_id}")
 
     extra = f" ({skipped} rows skipped)" if skipped else ""
+    dup = f" {duplicates} duplicate{'s' if duplicates != 1 else ''} skipped." if duplicates else ""
     content, new_tid = render_trip(search)
-    return dbc.Alert(f"Imported {inserted} expenses{extra}.", color="success", dismissable=True), content, new_tid
+    color = "success" if inserted else "info"     # nothing new (a re-upload) is not a success
+    return dbc.Alert(f"Imported {inserted} expenses{extra}.{skipped_why}{dup}", color=color, dismissable=True), content, new_tid
 
 
 @callback(

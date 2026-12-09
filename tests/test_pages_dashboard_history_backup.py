@@ -873,7 +873,7 @@ class TestHistoryExportCsvExtras(BaseDbTest):
         result = history.export_csv(1, None, None)
         self.assertEqual(result["filename"], f"expenses_all_{date.today().isoformat()}.csv")
         lines = result["content"].splitlines()
-        self.assertEqual(lines[0], "date,merchant,category,amount,description")
+        self.assertEqual(lines[0], "\ufeffdate,merchant,category,amount,description")   # BOM for Excel
         self.assertTrue(lines[1].startswith("2026-06-09"))
         self.assertTrue(lines[2].startswith("2026-06-01"))
 
