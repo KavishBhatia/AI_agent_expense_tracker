@@ -130,16 +130,30 @@ def insert_trip_expense(
         return cur.lastrowid
 
 
-def trip_expense_exists(trip_id: int, date: str, merchant: str | None, amount: float) -> bool:
-    if not merchant:
-        return False
+def count_trip_expenses(trip_id: int, date: str, merchant: str | None, amount: float) -> int:
+    """How many live expenses in the trip share this date, merchant (any letter case; none matches
+    none, also for a legacy '') and amount (to the cent)."""
     with _conn() as con:
         row = con.execute(
-            "SELECT 1 FROM trip_expenses WHERE trip_id=? AND date=? AND merchant=? AND amount=? "
-            "AND deleted = 0 AND trip_id IN (SELECT id FROM trips WHERE deleted = 0) LIMIT 1",
-            (trip_id, date, merchant, amount),
+            "SELECT COUNT(*) FROM trip_expenses WHERE trip_id=? AND date=? "
+            "AND NULLIF(merchant, '') COLLATE NOCASE IS ? AND ROUND(amount, 2) = ? "
+            "AND deleted = 0 AND trip_id IN (SELECT id FROM trips WHERE deleted = 0)",
+            (trip_id, date, merchant or None, round(float(amount), 2)),
         ).fetchone()
-    return row is not None
+    return row[0]
+
+
+def trip_expense_exists(trip_id: int, date: str, merchant: str | None, amount: float,
+                        match_missing_merchant: bool = False) -> bool:
+    """Is there already an expense with this date, merchant and amount in the trip?
+
+    Without a merchant there is nothing reliable to compare, so the manual form gets False. The
+    CSV import passes match_missing_merchant=True: a row with no merchant then matches an existing
+    row with no merchant, so re-uploading a date+amount file does not double it.
+    """
+    if not merchant and not match_missing_merchant:
+        return False
+    return count_trip_expenses(trip_id, date, merchant, amount) > 0
 
 
 def delete_trip(trip_id: int) -> None:
