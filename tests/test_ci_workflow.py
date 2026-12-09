@@ -217,10 +217,32 @@ class TestDeployScriptHappyPath:
         assert code != 0
         assert not any(l.startswith("git merge --ff-only") or "docker compose up" in l for l in lines)
 
+    def test_safety_backup_runs_in_the_uv_environment_like_the_documented_command(self):
+        # a bare `python` in the container has no dependencies (dotenv...), so the backup silently failed
+        code, lines, _ = run_script("deploy " + NEW)
+        assert code == 0
+        assert "docker compose exec -T app uv run --no-sync python scripts/backup_db.py --local" in lines
+
+    def test_backup_command_is_the_one_the_deploy_guide_documents(self):
+        # a command that works by hand is the best evidence it works in the container
+        guide = (ROOT / "docs" / "deploy-oracle.md").read_text()
+        assert "docker compose exec -T app uv run --no-sync python scripts/backup_db.py --local" in guide
+        assert "docker compose exec -T app uv run --no-sync python scripts/backup_db.py --local" in SCRIPT.read_text()
+
     def test_a_failed_safety_backup_does_not_stop_the_deploy(self):
         code, lines, _ = run_script("deploy " + NEW, backup=1)
         assert code == 0
         assert any("docker compose up -d --build" in l for l in lines)
+
+    def test_a_failed_safety_backup_shows_up_as_a_github_warning_annotation(self):
+        # best effort must not be silent: the Actions run page gets a visible warning
+        code, _, out = run_script("deploy " + NEW, backup=1)
+        assert code == 0
+        assert re.search(r"^::warning::.*backup", out, re.M)
+
+    def test_no_warning_annotation_when_the_backup_works(self):
+        _, _, out = run_script("deploy " + NEW)
+        assert "::warning::" not in out
 
 
 class TestDeployScriptRollsBack:
