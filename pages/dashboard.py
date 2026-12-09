@@ -403,35 +403,27 @@ def _undo_text(undo: list) -> str:
 @callback(
     Output("expense-deleted-store", "data"),
     Output("last-deleted-store", "data"),
-    Output("undo-toast-container", "style"),
-    Output("undo-toast-text", "children"),
     Output("confirm-del-expense-modal", "is_open", allow_duplicate=True),
-    Output("undo-toast-timer", "disabled"),
     Input("confirm-del-expense-btn", "n_clicks"),
     State("pending-del-expense-id", "data"),
     State("last-deleted-store", "data"),
     prevent_initial_call=True,
 )
 def handle_delete(n_clicks, expense_id, undo_store=None):
+    """Delete an expense and add it to the undo list (expired entries are dropped here).
+    Showing the toast is render_undo_toast's job, from the stored list."""
     if not n_clicks or not expense_id:
-        return (dash.no_update,) * 6
+        return (dash.no_update,) * 3
     rows = fetch_expenses()
     row = next((r for r in rows if r["id"] == expense_id), None)
     if row is None:
         # already deleted (a second click on Delete) or unknown: change nothing, just close the dialog
-        return (dash.no_update,) * 4 + (False, dash.no_update)
+        return dash.no_update, dash.no_update, False
     delete_expense(expense_id)
     label = f"{row['merchant'] or row['description']} €{row['amount']:.2f}"
     entry = {"id": expense_id, "label": label, "ts": _now()}
     undo = (_alive(_undo_list(undo_store)) + [entry])[-MAX_UNDO:]
-    return (
-        {"action": "delete", "id": expense_id},
-        undo,
-        _TOAST_VISIBLE,
-        _undo_text(undo),
-        False,
-        False,      # the timer ticks while there is something to undo
-    )
+    return {"action": "delete", "id": expense_id}, undo, False
 
 
 @callback(
@@ -446,45 +438,39 @@ def cancel_del_expense(n_clicks):
 @callback(
     Output("expense-deleted-store", "data", allow_duplicate=True),
     Output("last-deleted-store", "data", allow_duplicate=True),
-    Output("undo-toast-container", "style", allow_duplicate=True),
-    Output("undo-toast-text", "children", allow_duplicate=True),
-    Output("undo-toast-timer", "disabled", allow_duplicate=True),
     Input("undo-expense-btn", "n_clicks"),
     State("last-deleted-store", "data"),
     prevent_initial_call=True,
 )
 def handle_restore(n_clicks, undo_store):
-    """Undo restores the most recent deletion; the toast stays while earlier ones can still be undone."""
-    undo = _undo_list(undo_store)
-    if not n_clicks or not undo:
-        return (dash.no_update,) * 5
+    """Undo restores the most recent deletion that can still be undone. Expired entries are
+    ignored and dropped from the list."""
+    stored = _undo_list(undo_store)
+    if not n_clicks or not stored:
+        return (dash.no_update,) * 2
+    undo = _alive(stored)
+    if not undo:
+        return dash.no_update, None          # everything has expired: restore nothing, clear the list
     last, remaining = undo[-1], undo[:-1]
     restore_expense(last["id"])
-    action = {"action": "restore", "id": last["id"]}
-    if remaining:
-        return action, remaining, _TOAST_VISIBLE, _undo_text(remaining), False
-    return action, None, _TOAST_HIDDEN, dash.no_update, True
+    return {"action": "restore", "id": last["id"]}, (remaining or None)
 
 
 @callback(
-    Output("undo-toast-container", "style", allow_duplicate=True),
-    Output("last-deleted-store", "data", allow_duplicate=True),
-    Output("undo-toast-text", "children", allow_duplicate=True),
-    Output("undo-toast-timer", "disabled", allow_duplicate=True),
+    Output("undo-toast-container", "style"),
+    Output("undo-toast-text", "children"),
+    Output("undo-toast-timer", "disabled"),
+    Input("last-deleted-store", "data"),
     Input("undo-toast-timer", "n_intervals"),
-    State("last-deleted-store", "data"),
     prevent_initial_call=True,
 )
-def hide_undo_toast(n_intervals, undo_store):
-    """Every second: drop the deletions older than UNDO_SECONDS, and only those. The toast goes
-    away when none are left. Nothing is returned when nothing changes, so a tick never overwrites
-    a store the user just updated."""
-    if not n_intervals:
-        return (dash.no_update,) * 4
-    undo = _undo_list(undo_store)
-    alive = _alive(undo)
+def render_undo_toast(undo_store, n_intervals):
+    """The only place that shows or hides the toast and runs the timer. It always works from the
+    list it is given, so a timer tick (which only asks it to look again) can never hide the toast
+    of a deletion that has just happened, and the tick never writes the list itself.
+    The toast shows the entries that can still be undone; it goes away, and the timer stops,
+    when none are left."""
+    alive = _alive(_undo_list(undo_store))
     if not alive:
-        return _TOAST_HIDDEN, None, dash.no_update, True
-    if len(alive) == len(undo):
-        return (dash.no_update,) * 4
-    return dash.no_update, alive, _undo_text(alive), dash.no_update
+        return _TOAST_HIDDEN, "", True
+    return _TOAST_VISIBLE, _undo_text(alive), False

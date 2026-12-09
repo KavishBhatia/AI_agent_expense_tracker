@@ -178,8 +178,9 @@ class TestReceiptDoubleClick(BaseDbTest):
 
 
 class TestUndoStack(BaseDbTest):
-    """last-deleted-store is a list of {"id", "label", "ts"}, oldest first. A timer ticks every second
-    while it is not empty; each tick drops only entries older than UNDO_SECONDS."""
+    """last-deleted-store is a list of {"id", "label", "ts"}, oldest first. Only handle_delete and
+    handle_restore write it. One callback (render_undo_toast) shows or hides the toast and runs
+    the timer, always from the live store; the timer tick only asks it to look again."""
 
     def add(self, desc, amount=1.0):
         return insert_expense(amount, "Groceries", desc, date="2026-06-05")
@@ -188,9 +189,13 @@ class TestUndoStack(BaseDbTest):
         with patch.object(dashboard, "_now", return_value=at):
             return dashboard.handle_delete(n, expense_id, store)
 
-    def tick(self, store, at, n=1):
+    def restore(self, store, at, n=1):
         with patch.object(dashboard, "_now", return_value=at):
-            return dashboard.hide_undo_toast(n, store)
+            return dashboard.handle_restore(n, store)
+
+    def render(self, store, at, n=1):
+        with patch.object(dashboard, "_now", return_value=at):
+            return dashboard.render_undo_toast(store, n)
 
     # -- deleting and undoing
     def test_deleting_two_expenses_lets_you_undo_both_latest_first(self):
@@ -198,111 +203,165 @@ class TestUndoStack(BaseDbTest):
         r1 = self.delete(1, a, None, 100.0)
         r2 = self.delete(2, b, r1[1], 101.0)
         self.assertEqual([e["id"] for e in r2[1]], [a, b])
-        u1 = dashboard.handle_restore(1, r2[1])
+        u1 = self.restore(r2[1], 102.0)
         self.assertEqual(u1[0], {"action": "restore", "id": b})
         self.assertEqual([e["id"] for e in u1[1]], [a])        # A is still undoable
-        self.assertEqual(u1[2], dashboard._TOAST_VISIBLE)
-        self.assertIn("A", u1[3])
-        self.assertIs(u1[4], False)                            # timer keeps running for A
-        u2 = dashboard.handle_restore(2, u1[1])
+        u2 = self.restore(u1[1], 103.0)
         self.assertEqual(u2[0], {"action": "restore", "id": a})
         self.assertIsNone(u2[1])
-        self.assertEqual(u2[2], dashboard._TOAST_HIDDEN)
-        self.assertIs(u2[4], True)                             # nothing left: timer off
         self.assertEqual(sorted(e["id"] for e in fetch_expenses()), [a, b])
 
-    def test_each_entry_gets_a_timestamp_and_the_timer_is_switched_on(self):
+    def test_delete_and_restore_only_write_the_data_not_the_toast(self):
+        a = self.add("A")
+        self.assertEqual(len(self.delete(1, a, None, 100.0)), 3)    # action, store, modal
+        self.assertEqual(len(self.restore([{"id": a, "label": "A", "ts": 100.0}], 101.0)), 2)
+
+    def test_each_entry_gets_a_timestamp(self):
         a = self.add("A")
         r = self.delete(1, a, None, 100.0)
         self.assertEqual(r[1], [{"id": a, "label": r[1][0]["label"], "ts": 100.0}])
-        self.assertIs(r[5], False)
-        self.assertEqual(len(r), 6)
-
-    def test_the_toast_says_how_many_earlier_deletions_can_still_be_undone(self):
-        a, b = self.add("A"), self.add("B", 2.0)
-        r1 = self.delete(1, a, None, 100.0)
-        self.assertNotIn("earlier", r1[3])
-        r2 = self.delete(2, b, r1[1], 101.0)
-        self.assertIn("Deleted: B", r2[3])
-        self.assertIn("1 earlier", r2[3])
+        self.assertIs(r[2], False)                                  # the delete dialog closes
 
     def test_a_new_delete_drops_entries_that_have_already_expired(self):
         a, b = self.add("A"), self.add("B", 2.0)
         r1 = self.delete(1, a, None, 100.0)
         r2 = self.delete(2, b, r1[1], 100.0 + dashboard.UNDO_SECONDS + 5)
         self.assertEqual([e["id"] for e in r2[1]], [b])
-        self.assertNotIn("earlier", r2[3])
 
     def test_a_repeat_delete_of_an_already_deleted_expense_changes_nothing(self):
         a = self.add("A")
         r1 = self.delete(1, a, None, 100.0)
         r2 = self.delete(2, a, r1[1], 101.0)
-        self.assertEqual(r2[0], NO_UPDATE)
-        self.assertEqual(r2[1], NO_UPDATE)                       # stack untouched, label not overwritten
-        self.assertEqual(r2[3], NO_UPDATE)
-        self.assertIs(r2[4], False)                              # the modal still closes
+        self.assertEqual(r2[:2], (NO_UPDATE, NO_UPDATE))             # store untouched
+        self.assertIs(r2[2], False)                                  # the dialog still closes
         self.assertEqual(len(r1[1]), 1)
 
     def test_an_unknown_id_is_a_no_op(self):
         r = self.delete(1, 99, None, 100.0)
-        self.assertEqual((r[0], r[1], r[3]), (NO_UPDATE,) * 3)
+        self.assertEqual(r[:2], (NO_UPDATE, NO_UPDATE))
 
-    def test_an_old_single_item_store_value_still_works(self):
-        a = self.add("A")
-        self.delete(1, a, None, 100.0)
-        out = dashboard.handle_restore(1, {"id": a, "label": "A"})
-        self.assertEqual(out[0], {"action": "restore", "id": a})
-        self.assertEqual(fetch_expense(a)["deleted"], 0)
+    def test_no_click_or_no_id_does_nothing(self):
+        self.assertEqual(self.delete(0, 1, None, 100.0), (NO_UPDATE,) * 3)
+        self.assertEqual(self.delete(1, None, None, 100.0), (NO_UPDATE,) * 3)
+        self.assertEqual(self.restore([{"id": 1, "label": "x", "ts": 100.0}], 100.0, n=0), (NO_UPDATE,) * 2)
 
-    # -- the timer
-    def test_an_older_entry_expiring_does_not_remove_a_newer_one(self):
-        a, b = self.add("A"), self.add("B", 2.0)
-        r1 = self.delete(1, a, None, 100.0)
-        r2 = self.delete(2, b, r1[1], 109.0)                     # B deleted at 9 s
-        style, store, text, disabled = self.tick(r2[1], 112.0)   # A is 12 s old, B 3 s
-        self.assertEqual([e["id"] for e in store], [b])
-        self.assertEqual(text, "Deleted: B €2.00")                # live label, no "earlier" any more
-        self.assertEqual((style, disabled), (NO_UPDATE, NO_UPDATE))   # toast stays, timer keeps running
-
-    def test_a_delete_at_nine_seconds_stays_undoable_for_about_ten_seconds_after_it(self):
-        a, b = self.add("A"), self.add("B", 2.0)
-        r1 = self.delete(1, a, None, 100.0)
-        r2 = self.delete(2, b, r1[1], 109.0)
-        store = self.tick(r2[1], 112.0)[1]
-        self.assertEqual(self.tick(store, 118.0), (NO_UPDATE,) * 4)   # B is 9 s old: untouched
-        style, store, text, disabled = self.tick(store, 119.5)        # B is 10.5 s old: gone
-        self.assertEqual(style, dashboard._TOAST_HIDDEN)
-        self.assertIsNone(store)
-        self.assertIs(disabled, True)
-
-    def test_a_tick_with_nothing_expired_changes_nothing(self):
+    # -- undo ignores expired entries
+    def test_restore_ignores_entries_that_have_expired(self):
         a = self.add("A")
         r = self.delete(1, a, None, 100.0)
-        self.assertEqual(self.tick(r[1], 103.0), (NO_UPDATE,) * 4)
+        out = self.restore(r[1], 100.0 + dashboard.UNDO_SECONDS + 1)
+        self.assertEqual(out[0], NO_UPDATE)                          # nothing restored
+        self.assertIsNone(out[1])                                    # the expired entry is cleared
+        self.assertEqual(fetch_expenses(), [])                       # still deleted
 
-    def test_a_tick_never_clears_the_whole_stack_because_one_entry_expired(self):
-        ids = [self.add(f"item{i}", 1.0 + i) for i in range(3)]
-        store = None
+    def test_restore_takes_the_latest_live_entry_and_skips_expired_ones(self):
+        a, b = self.add("A"), self.add("B", 2.0)
+        r1 = self.delete(1, a, None, 100.0)
+        store = r1[1] + [{"id": b, "label": "B", "ts": 109.0}]       # B is newer, A is older
+        self.delete(2, b, None, 109.0)
+        out = self.restore(store, 112.0)                             # A is 12 s old: expired
+        self.assertEqual(out[0], {"action": "restore", "id": b})
+        self.assertIsNone(out[1])                                    # A was expired, so nothing remains
+        self.assertEqual([e["id"] for e in fetch_expenses()], [b])
+
+    def test_restoring_leaves_only_the_live_earlier_entries(self):
+        ids = [self.add(f"item{k}", 1.0 + k) for k in range(3)]
+        store = [{"id": ids[0], "label": "old", "ts": 100.0},
+                 {"id": ids[1], "label": "mid", "ts": 106.0},
+                 {"id": ids[2], "label": "new", "ts": 108.0}]
         for k, eid in enumerate(ids):
-            store = self.delete(k + 1, eid, store, 100.0 + 4 * k)[1]       # t = 100, 104, 108
-        _, store, text, _ = self.tick(store, 111.0)                         # only the first is >10 s old
-        self.assertEqual([e["id"] for e in store], ids[1:])
+            self.delete(k + 1, eid, None, 100.0)
+        out = self.restore(store, 112.0)                             # the first is 12 s old
+        self.assertEqual(out[0], {"action": "restore", "id": ids[2]})
+        self.assertEqual([e["id"] for e in out[1]], [ids[1]])
+
+    def test_an_old_single_item_store_value_without_a_timestamp_is_expired(self):
+        a = self.add("A")
+        self.delete(1, a, None, 100.0)
+        out = self.restore({"id": a, "label": "A"}, 100.0)
+        self.assertEqual(out[0], NO_UPDATE)
+        self.assertEqual(fetch_expense(a)["deleted"], 1)
+
+    # -- the toast and the timer come from the live store
+    def test_the_toast_is_shown_with_the_live_count_and_the_timer_runs(self):
+        a, b = self.add("A"), self.add("B", 2.0)
+        r1 = self.delete(1, a, None, 100.0)
+        style, text, disabled = self.render(r1[1], 100.0)
+        self.assertEqual((style, disabled), (dashboard._TOAST_VISIBLE, False))
+        self.assertNotIn("earlier", text)
+        r2 = self.delete(2, b, r1[1], 101.0)
+        style, text, disabled = self.render(r2[1], 101.0)
+        self.assertIn("Deleted: B", text)
         self.assertIn("1 earlier", text)
 
-    def test_a_tick_on_an_empty_or_missing_store_hides_the_toast_and_stops_the_timer(self):
+    def test_the_earlier_count_only_counts_entries_that_can_still_be_undone(self):
+        store = [{"id": 1, "label": "A", "ts": 100.0}, {"id": 2, "label": "B", "ts": 109.0}]
+        _style, text, _disabled = self.render(store, 112.0)          # A expired
+        self.assertEqual(text, "Deleted: B")
+
+    def test_an_older_entry_expiring_does_not_remove_a_newer_one(self):
+        store = [{"id": 1, "label": "A", "ts": 100.0}, {"id": 2, "label": "B", "ts": 109.0}]
+        style, _text, disabled = self.render(store, 112.0)
+        self.assertEqual((style, disabled), (dashboard._TOAST_VISIBLE, False))
+        style, _text, disabled = self.render(store, 118.0)           # B is 9 s old: still there
+        self.assertEqual((style, disabled), (dashboard._TOAST_VISIBLE, False))
+        style, _text, disabled = self.render(store, 119.5)           # B is 10.5 s old: gone
+        self.assertEqual((style, disabled), (dashboard._TOAST_HIDDEN, True))
+
+    def test_an_empty_or_missing_store_hides_the_toast_and_stops_the_timer(self):
         for empty in (None, []):
-            style, store, _text, disabled = self.tick(empty, 100.0)
-            self.assertEqual(style, dashboard._TOAST_HIDDEN)
-            self.assertIsNone(store)
-            self.assertIs(disabled, True)
+            style, _text, disabled = self.render(empty, 100.0)
+            self.assertEqual((style, disabled), (dashboard._TOAST_HIDDEN, True))
 
-    def test_the_tick_without_a_count_does_nothing(self):
-        self.assertEqual(self.tick([{"id": 1, "label": "x", "ts": 0.0}], 100.0, n=0), (NO_UPDATE,) * 4)
+    def test_a_restore_with_an_empty_store_does_nothing(self):
+        for empty in (None, []):
+            self.assertEqual(self.restore(empty, 100.0), (NO_UPDATE,) * 2)
 
-    def test_an_old_entry_without_a_timestamp_counts_as_expired(self):
-        style, store, _text, disabled = self.tick([{"id": 1, "label": "x"}], 100.0)
-        self.assertEqual(style, dashboard._TOAST_HIDDEN)
-        self.assertIsNone(store)
+    # -- the race: a stale tick must not hide a fresh deletion
+    def test_a_stale_tick_followed_by_a_delete_leaves_the_new_entry_and_an_open_toast(self):
+        a, b = self.add("A"), self.add("B", 2.0)
+        r1 = self.delete(1, a, None, 100.0)
+        stale_store = r1[1]
+        # the tick fires at 111 s with the old store (A has expired) ...
+        stale_tick = self.render(stale_store, 111.0)
+        self.assertEqual(stale_tick[0], dashboard._TOAST_HIDDEN)
+        self.assertEqual(len(stale_tick), 3)                         # ... and it returns no store at all
+        # ... while a delete lands first
+        r2 = self.delete(2, b, stale_store, 111.0)
+        self.assertEqual([e["id"] for e in r2[1]], [b])              # the new entry is in the store
+        # the callback runs again for the new store and the toast opens
+        style, text, disabled = self.render(r2[1], 111.0)
+        self.assertEqual((style, disabled), (dashboard._TOAST_VISIBLE, False))
+        self.assertIn("Deleted: B", text)
+
+    def test_only_one_callback_writes_the_toast_and_the_tick_never_writes_the_store(self):
+        import ast
+        tree = ast.parse(pathlib.Path("pages/dashboard.py").read_text())
+        writers = {}
+        for node in tree.body:
+            if isinstance(node, ast.FunctionDef):
+                for dec in node.decorator_list:
+                    if isinstance(dec, ast.Call) and getattr(dec.func, "id", "") == "callback":
+                        for arg in dec.args:
+                            if isinstance(arg, ast.Call) and getattr(arg.func, "id", "") == "Output":
+                                target = ast.literal_eval(arg.args[0])
+                                writers.setdefault(target, set()).add(node.name)
+        for target in ("undo-toast-container", "undo-toast-text", "undo-toast-timer"):
+            self.assertEqual(writers[target], {"render_undo_toast"}, target)
+        self.assertEqual(writers["last-deleted-store"], {"handle_delete", "handle_restore"})
+
+    def test_the_toast_is_recomputed_from_the_live_store_and_the_tick_only_asks_it_to_look_again(self):
+        import ast
+        tree = ast.parse(pathlib.Path("pages/dashboard.py").read_text())
+        func = next(n for n in tree.body if isinstance(n, ast.FunctionDef) and n.name == "render_undo_toast")
+        dec = next(d for d in func.decorator_list if isinstance(d, ast.Call))
+        inputs = {ast.literal_eval(a.args[0]) + "." + ast.literal_eval(a.args[1]) for a in dec.args
+                  if isinstance(a, ast.Call) and a.func.id == "Input"}
+        self.assertEqual(inputs, {"last-deleted-store.data", "undo-toast-timer.n_intervals"})
+        # sole writer of the toast: no allow_duplicate, so Dash itself refuses a second writer
+        for a in dec.args:
+            if isinstance(a, ast.Call) and a.func.id == "Output":
+                self.assertFalse(any(k.arg == "allow_duplicate" for k in a.keywords), ast.unparse(a))
 
     def test_the_timer_ticks_every_second_and_starts_switched_off_in_the_app_shell(self):
         src = pathlib.Path("app.py").read_text()
