@@ -404,6 +404,75 @@ class TestPauseResumeDelete(RecurringCase):
         self.assertEqual(status({**active, "active": 0, "end_date": "2026-12-31"}), "Paused")
 
 
+class TestChangingTheEndDateNeverBackfills(RecurringCase):
+    """Extending (or clearing) the end date of an item that had already ended must not create
+    the months in between in one go; it resumes with the next future occurrence."""
+
+    TODAY = "2026-12-08"
+
+    def setUp(self):
+        super().setUp()
+        # monthly on the 31st, ended on 2026-03-31: Jan, Feb (28th) and Mar generated
+        self.rid = self.make(start="2026-01-31", today="2026-01-31", end="2026-03-31")
+        generate_due_recurring(d(self.TODAY))
+
+    def update(self, end_date, **overrides):
+        fields = dict(amount=800.0, category="Housing & Utilities", description="Rent",
+                      merchant="Landlord", frequency="monthly", start_date="2026-01-31",
+                      end_date=end_date)
+        fields.update(overrides)
+        return update_recurring_item(self.rid, today=d(self.TODAY), **fields)
+
+    def item(self):
+        return fetch_recurring_item(self.rid)
+
+    def test_precondition_the_item_has_ended_with_three_expenses(self):
+        self.assertEqual(status(self.item()), "Ended")
+        self.assertEqual([r["date"] for r in self.rows()], ["2026-01-31", "2026-02-28", "2026-03-31"])
+
+    def test_extending_the_end_date_does_not_create_the_months_in_between(self):
+        self.update("2026-12-31")
+        self.assertEqual(len(self.rows()), 3)                       # not Apr..Nov
+        self.assertEqual(self.item()["next_due"], "2026-12-31")     # the next real occurrence
+        self.assertEqual(status(self.item()), "Active")
+
+    def test_the_schedule_keeps_its_day_of_month_after_the_extension(self):
+        self.update("2027-12-31")
+        generate_due_recurring(d("2026-12-31"))
+        generate_due_recurring(d("2027-02-28"))
+        self.assertEqual([r["date"] for r in self.rows()][3:], ["2026-12-31", "2027-01-31", "2027-02-28"])
+
+    def test_clearing_the_end_date_does_not_backfill_either(self):
+        self.update(None)
+        self.assertEqual(len(self.rows()), 3)
+        self.assertEqual(self.item()["next_due"], "2026-12-31")
+
+    def test_extending_to_a_date_in_the_past_still_does_not_backfill(self):
+        self.update("2026-06-30")
+        self.assertEqual(len(self.rows()), 3)
+        self.assertEqual(status(self.item()), "Ended")
+
+    def test_shortening_the_end_date_of_an_ended_item_keeps_it_ended_with_no_new_rows(self):
+        self.update("2026-02-28")
+        self.assertEqual(len(self.rows()), 3)
+        self.assertEqual(status(self.item()), "Ended")
+
+    def test_an_edit_that_leaves_the_end_date_alone_keeps_next_due(self):
+        before = self.item()["next_due"]
+        self.update("2026-03-31", description="Rent (new)")
+        self.assertEqual(self.item()["next_due"], before)
+        self.assertEqual(len(self.rows()), 3)
+
+    def test_extending_an_item_that_is_still_active_keeps_its_pending_catch_up(self):
+        """Only an item that had already ended is re-anchored. An active item keeps next_due,
+        so occurrences that fell due while the app was closed are still added."""
+        rid = self.make(start="2026-10-01", today="2026-10-01", end="2026-12-31")   # Oct due today
+        update_recurring_item(rid, 800.0, "Housing & Utilities", "Rent", "Landlord", "monthly",
+                              "2026-10-01", "2027-06-30", today=d("2026-12-02"))   # app was closed Nov-Dec
+        dates = sorted(r["date"] for r in self.rows() if r["date"] >= "2026-10-01")
+        self.assertEqual(dates, ["2026-10-01", "2026-11-01", "2026-12-01"])
+
+
 # ── Once-per-day trigger ──────────────────────────────────────────────────────
 
 class TestEnsureGeneratedToday(unittest.TestCase):
