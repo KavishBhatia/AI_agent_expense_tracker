@@ -99,11 +99,11 @@ Do not set `APP_ENV=production` on the laptop: the Secure cookie would break log
 
 ## Running online
 
-The repo has a `Dockerfile`, a `docker-compose.yml` with Caddy for HTTPS, and keeps data in `./data`. `docker-compose.yml` forces `APP_ENV=production` and `TZ=Europe/Berlin`, so the app can never start without a login. On a Linux server run `mkdir -p data && sudo chown 1000:1000 data` before the first `docker compose up` (the container runs as uid 1000). Update with `git pull && docker compose up -d --build`.
+The repo has a `Dockerfile`, a `docker-compose.yml` with Caddy for HTTPS, and keeps data in `./data`. `docker-compose.yml` forces `APP_ENV=production` and `TZ=Europe/Berlin`, so the app can never start without a login. On a Linux server run `mkdir -p data && sudo chown 1000:1000 data` before the first `docker compose up` (the container runs as uid 1000). Updates are automatic: every pull request runs the tests, and a merge to `main` deploys the tested commit over SSH (GitHub Actions, see the deploy guide); by hand it is `git pull && docker compose up -d --build`.
 
 | Guide | Covers |
 |---|---|
-| [docs/deploy-oracle.md](docs/deploy-oracle.md) | Oracle Always Free VM, free HTTPS name, `.env`, moving your data, nightly backups with Google Drive, restore, updates |
+| [docs/deploy-oracle.md](docs/deploy-oracle.md) | Oracle Always Free VM, free HTTPS name, `.env`, moving your data, nightly backups with Google Drive, restore, updates and the automatic deploy |
 | [docs/security-and-operations.md](docs/security-and-operations.md) | What is protected and what is not, routine upkeep, what to do when something is wrong |
 | [docs/phone-usage.md](docs/phone-usage.md) | Opening the app on a phone, home-screen shortcut, what the messages mean |
 | [docs/ios-shortcut.md](docs/ios-shortcut.md) | Adding expenses after Apple Pay with an iOS Shortcut |
@@ -129,13 +129,14 @@ AI_agent_expense_tracker/
 │   ├── auth.py  shortcut.py        # Login, and the Apple Pay endpoint
 │   ├── double_submit.py  config.py
 ├── assets/custom.css           # Teal theme and the phone layouts
-├── scripts/                    # backup_db.py, hash_password.py, make_token.py, laptop backup schedule
+├── scripts/                    # backup_db.py, deploy_server.sh, hash_password.py, make_token.py, laptop backup schedule
 ├── docs/                       # Guides (deploy, security, phone, Shortcut)
 │   ├── archive/                # Early design docs and plans
 │   └── linkedin/               # LinkedIn series about the project, with its images
 ├── specs/                      # Plan, spec, data model, tool contracts, research, tasks
 ├── tests/                      # ~1,360 tests
 ├── Dockerfile  docker-compose.yml  Caddyfile
+├── .github/workflows/ci.yml    # tests on every PR, deploy after a merge to main
 ├── pyproject.toml  uv.lock  .env.example
 ```
 
