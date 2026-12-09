@@ -56,4 +56,6 @@ jobs:
               -o StrictHostKeyChecking=yes \
               -o UserKnownHostsFile=$HOME/.ssh/known_hosts \
               -o ConnectTimeout=20 \
+              -o ServerAliveInterval=30 \
+              -o ServerAliveCountMax=10 \
               "$DEPLOY_USER@$DEPLOY_HOST" "deploy ${GITHUB_SHA}"

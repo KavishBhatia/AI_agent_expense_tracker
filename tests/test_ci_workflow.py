@@ -112,7 +112,8 @@ class TestThirdPartyActionsArePinned:
 STUB_GIT = r"""#!/usr/bin/env bash
 echo "git $*" >> "$STUB_LOG"
 case "$1" in
-  rev-parse) echo "$STUB_HEAD" ;;
+  rev-parse)
+    if grep -q "^git merge --ff-only" "$STUB_LOG"; then echo "$STUB_MERGED_HEAD"; else echo "$STUB_HEAD"; fi ;;
   merge-base) exit "${STUB_ANCESTOR:-0}" ;;
 esac
 exit 0
@@ -121,14 +122,25 @@ exit 0
 STUB_DOCKER = r"""#!/usr/bin/env bash
 echo "docker $*" >> "$STUB_LOG"
 case "$*" in
-  *healthz*) exit "${STUB_HEALTH:-0}" ;;
+  *healthz*)
+    n=$(grep -c "healthz" "$STUB_LOG")
+    if [ -n "${STUB_HEALTH_PASSES:-}" ]; then
+      # healthy for the first N probes of the whole run, then crashing
+      [ "$n" -le "$STUB_HEALTH_PASSES" ] && exit 0 || exit 1
+    fi
+    exit "${STUB_HEALTH:-0}" ;;
   *backup_db*) exit "${STUB_BACKUP:-0}" ;;
+  "compose up -d --build")
+    n=$(grep -c "^docker compose up" "$STUB_LOG")
+    [ "$n" -eq 1 ] && exit "${STUB_UP1:-0}"
+    exit "${STUB_UP2:-0}" ;;
 esac
 exit 0
 """
 
 
-def run_script(command, *, ancestor=0, health=0, backup=0):
+def run_script(command, *, ancestor=0, health=0, backup=0, up1=0, up2=0, merged_head=NEW,
+               health_passes=None, lock_exists=False):
     """Run deploy_server.sh with SSH_ORIGINAL_COMMAND=command; returns (returncode, log_lines, output)."""
     with tempfile.TemporaryDirectory() as tmp:
         tmp = Path(tmp)
@@ -150,13 +162,23 @@ def run_script(command, *, ancestor=0, health=0, backup=0):
             "STUB_ANCESTOR": str(ancestor),
             "STUB_HEALTH": str(health),
             "STUB_BACKUP": str(backup),
+            "STUB_UP1": str(up1),
+            "STUB_UP2": str(up2),
+            "STUB_MERGED_HEAD": merged_head,
+            "EXPENSEAI_LOCK": str(tmp / "deploy.lock"),
             "HEALTH_TRIES": "2",
             "HEALTH_SLEEP": "0",
+            "HEALTH_SETTLE": "0",
             "HOME": str(tmp),
         }
+        if health_passes is not None:
+            env["STUB_HEALTH_PASSES"] = str(health_passes)
+        if lock_exists:
+            (tmp / "deploy.lock").mkdir()
         if command is not None:
             env["SSH_ORIGINAL_COMMAND"] = command
         r = subprocess.run(["bash", str(SCRIPT)], env=env, capture_output=True, text=True, timeout=30)
+        run_script.lock_left = (tmp / "deploy.lock").exists()
         return r.returncode, log.read_text().splitlines(), r.stdout + r.stderr
 
 
@@ -210,3 +232,64 @@ class TestDeployScriptRollsBack:
         assert len(ups) == 2 and ups[1] > reset
         assert not any("image prune" in l for l in lines)
         assert "rolled back" in out.lower()
+
+
+class TestFailedBuildRollsBackToo:
+    def test_build_error_resets_the_checkout_and_rebuilds_the_old_version(self):
+        code, lines, out = run_script("deploy " + NEW, up1=1)
+        assert code == 1
+        reset = index_of(lines, rf"^git reset --hard( --quiet)? {OLD}$")
+        ups = [i for i, l in enumerate(lines) if l == "docker compose up -d --build"]
+        assert len(ups) == 2 and ups[1] > reset
+        assert not any("image prune" in l for l in lines)
+
+    def test_exit_code_stays_one_even_if_the_rollback_build_fails_too(self):
+        code, _, out = run_script("deploy " + NEW, up1=1, up2=1)
+        assert code == 1
+        assert "rollback failed" in out.lower()
+
+    def test_rollback_is_health_checked_and_reported(self):
+        code, lines, out = run_script("deploy " + NEW, health=1)
+        assert code == 1
+        reset = index_of(lines, rf"^git reset --hard( --quiet)? {OLD}$")
+        assert any("healthz" in l for l in lines[reset:])  # old version probed after the rollback
+        assert "rollback failed" in out.lower()  # stub health is always failing here
+
+
+class TestOlderCommitIsNotReportedAsDeployed:
+    def test_refuses_when_head_is_not_the_target_after_the_merge(self):
+        code, lines, out = run_script("deploy " + NEW, merged_head=OLD)
+        assert code != 0
+        assert "deployed" not in out.lower().replace("not deployed", "")
+        assert not any(l == "docker compose up -d --build" for l in lines)
+
+
+class TestHealthMustStayUp:
+    def test_a_release_that_answers_once_and_then_crashes_is_rolled_back(self):
+        code, lines, out = run_script("deploy " + NEW, health_passes=1)
+        assert code == 1
+        assert any(l.startswith("git reset --hard") for l in lines)
+        assert "deployed" not in out.lower().replace("rolled back", "")
+
+
+class TestOneDeployAtATime:
+    def test_a_second_deploy_is_refused_while_one_runs(self):
+        code, lines, out = run_script("deploy " + NEW, lock_exists=True)
+        assert code != 0
+        assert lines == []
+        assert "another deploy" in out.lower()
+
+    def test_the_lock_is_released_after_a_run_even_a_failed_one(self):
+        run_script("deploy " + NEW)
+        assert run_script.lock_left is False
+        run_script("deploy " + NEW, health=1)
+        assert run_script.lock_left is False
+
+
+class TestConnectionDropsDoNotKillTheDeploy:
+    def test_script_ignores_hangup(self):
+        assert re.search(r"^trap '' HUP", SCRIPT.read_text(), re.M)
+
+    def test_ssh_sends_keepalives(self):
+        text = WORKFLOW_PATH.read_text()
+        assert "ServerAliveInterval=30" in text and "ServerAliveCountMax=" in text
