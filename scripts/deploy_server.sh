@@ -50,9 +50,9 @@ if [[ "$(git rev-parse HEAD)" != "$target" ]]; then
     exit 5
 fi
 
-# Safety copy of the databases first. Best effort: a failed copy must not block the deploy.
-docker compose exec -T app python scripts/backup_db.py --local \
-    || echo "warning: pre-deploy backup failed, continuing" >&2
+# Safety copy of the databases first. Best effort: a failed copy must not block the deploy, but the "::warning::" line is shown on the GitHub run page.
+docker compose exec -T app uv run --no-sync python scripts/backup_db.py --local \
+    || echo "::warning::pre-deploy backup failed; deploying anyway. Run the backup by hand and check docs/deploy-oracle.md."
 
 healthy() {
     local i
