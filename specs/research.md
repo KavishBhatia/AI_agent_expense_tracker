@@ -1,6 +1,6 @@
 # Research: Design Decisions
 
-Current decisions behind the app. The original CSV-era research (stdlib `csv` persistence, integer ids from row count) is in git history; it was superseded when the app moved to SQLite (see `docs/superpowers/specs/2026-06-13-expense-tracker-v2-design.md`).
+Current decisions behind the app. The original CSV-era research (stdlib `csv` persistence, integer ids from row count) is in git history; it was superseded when the app moved to SQLite (see `docs/archive/specs/2026-06-13-expense-tracker-v2-design.md`).
 
 ## 1. Storage
 
@@ -17,7 +17,7 @@ Current decisions behind the app. The original CSV-era research (stdlib `csv` pe
 2. `categoriser.py` applies rule-based merchant matching for CSV import.
 3. Anything unmatched goes to Gemini in chunks of 50.
 
-**Rationale**: Rules are cheap and deterministic for known merchants; Gemini covers the long tail. The fixed list of 16 categories keeps output consistent (see `docs/superpowers/specs/2026-06-22-categoriser-improvements.md`).
+**Rationale**: Rules are cheap and deterministic for known merchants; Gemini covers the long tail. The fixed list of 16 categories keeps output consistent (see `docs/archive/specs/2026-06-22-categoriser-improvements.md`).
 
 ## 3. Natural-language parsing
 
