@@ -1,10 +1,12 @@
 # pages/trips.py
 import json
+import threading
 
 import dash
 import dash_bootstrap_components as dbc
 from dash import ALL, Input, Output, State, callback, dcc, html
 
+from expense_tracker_agent.double_submit import is_recent
 from expense_tracker_agent.trip_db import create_trip, delete_trip, fetch_trip, fetch_trips, restore_trip
 
 dash.register_page(__name__, path="/trips", name="Trips")
@@ -151,6 +153,10 @@ def validate_and_close(n_clicks, name):
     return False, ""
 
 
+DOUBLE_CLICK_SECONDS = 5      # a trip with the same name created this recently is a double click
+_CREATE_LOCK = threading.Lock()
+
+
 @callback(
     Output("trips-location", "href"),
     Input("new-trip-create", "n_clicks"),
@@ -160,7 +166,11 @@ def validate_and_close(n_clicks, name):
 def create_and_redirect(n_clicks, name):
     if not n_clicks or not name or not name.strip():
         return dash.no_update
-    tid = create_trip(name.strip())
+    name = name.strip()
+    with _CREATE_LOCK:        # a double click must not create the trip twice
+        just_made = next((t for t in fetch_trips()
+                          if t["name"] == name and is_recent(t["created_at"], DOUBLE_CLICK_SECONDS)), None)
+        tid = just_made["id"] if just_made else create_trip(name)
     return f"/trip?id={tid}"
 
 

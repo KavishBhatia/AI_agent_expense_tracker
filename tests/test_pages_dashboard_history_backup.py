@@ -575,17 +575,18 @@ class TestOpenDelExpenseModal(BaseDbTest):
 
 class TestHandleDelete(BaseDbTest):
     def test_no_clicks_or_no_pending_id_is_no_update(self):
-        self.assertTrue(_all_no_update(dashboard.handle_delete(None, 1), 5))
-        self.assertTrue(_all_no_update(dashboard.handle_delete(1, None), 5))
+        self.assertTrue(_all_no_update(dashboard.handle_delete(None, 1), 6))
+        self.assertTrue(_all_no_update(dashboard.handle_delete(1, None), 6))
 
     def test_soft_deletes_and_reports(self):
         eid = insert_expense(4.2, "Groceries", "milk", merchant="Lidl", date="2026-06-05")
         label = f"{fetch_expense(eid)['merchant']} €4.20"
-        result = dashboard.handle_delete(1, eid)
+        with patch.object(dashboard, "_now", return_value=1000.0):
+            result = dashboard.handle_delete(1, eid)
         self.assertEqual(
             result,
-            ({"action": "delete", "id": eid}, {"id": eid, "label": label},
-             dashboard._TOAST_VISIBLE, f"Deleted: {label}", False),
+            ({"action": "delete", "id": eid}, [{"id": eid, "label": label, "ts": 1000.0}],
+             dashboard._TOAST_VISIBLE, f"Deleted: {label}", False, False),
         )
         self.assertEqual(fetch_expenses(), [])
         self.assertEqual(fetch_expense(eid)["deleted"], 1)  # soft delete: row is kept
@@ -594,10 +595,11 @@ class TestHandleDelete(BaseDbTest):
         eid = insert_expense(4.2, "Groceries", "mystery item", date="2026-06-05")
         self.assertEqual(dashboard.handle_delete(1, eid)[3], "Deleted: mystery item €4.20")
 
-    def test_unknown_id_is_harmless(self):
+    def test_unknown_id_is_harmless_and_shows_no_toast(self):
+        # changed in PR D: an unknown or already-deleted id is a no-op (it used to show "Deleted: #99")
         result = dashboard.handle_delete(1, 99)
-        self.assertEqual(result[1], {"id": 99, "label": "#99"})
-        self.assertEqual(result[3], "Deleted: #99")
+        self.assertEqual(result[:4], (dash.no_update,) * 4)
+        self.assertIs(result[4], False)
 
 
 class TestCancelAndRestore(BaseDbTest):
@@ -605,15 +607,16 @@ class TestCancelAndRestore(BaseDbTest):
         self.assertIs(dashboard.cancel_del_expense(1), False)
 
     def test_restore_without_click_or_last_deleted_is_no_update(self):
-        self.assertTrue(_all_no_update(dashboard.handle_restore(None, {"id": 1}), 3))
-        self.assertTrue(_all_no_update(dashboard.handle_restore(1, None), 3))
+        self.assertTrue(_all_no_update(dashboard.handle_restore(None, [{"id": 1}]), 5))
+        self.assertTrue(_all_no_update(dashboard.handle_restore(1, None), 5))
 
     def test_restore_brings_back_the_deleted_expense_and_hides_toast(self):
         eid = insert_expense(4.2, "Groceries", "milk", date="2026-06-05")
         dashboard.handle_delete(1, eid)
         self.assertEqual(fetch_expenses(), [])
-        result = dashboard.handle_restore(1, {"id": eid, "label": "x"})
-        self.assertEqual(result, ({"action": "restore", "id": eid}, None, dashboard._TOAST_HIDDEN))
+        result = dashboard.handle_restore(1, [{"id": eid, "label": "x"}])
+        self.assertEqual(result, ({"action": "restore", "id": eid}, None, dashboard._TOAST_HIDDEN,
+                                  dash.no_update, True))
         self.assertEqual([r["id"] for r in fetch_expenses()], [eid])
 
     def test_toast_styles_differ_only_in_display(self):

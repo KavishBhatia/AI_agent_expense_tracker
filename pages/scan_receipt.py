@@ -1,5 +1,6 @@
 # pages/scan_receipt.py
 import base64
+import threading
 from collections import Counter
 from datetime import date as _date
 
@@ -7,7 +8,8 @@ import dash
 import dash_bootstrap_components as dbc
 from dash import Input, Output, State, callback, dash_table, dcc, html
 
-from expense_tracker_agent.db import fetch_expenses, insert_expense, insert_expense_item
+from expense_tracker_agent.db import fetch_expenses, insert_expense, insert_expense_item, normalize_merchant
+from expense_tracker_agent.double_submit import is_recent
 from expense_tracker_agent.receipt_scanner import ReceiptScanError, date_needs_attention, parse_receipt
 from expense_tracker_agent.tools import CATEGORIES
 
@@ -257,6 +259,21 @@ def toggle_date_modal(confirm_clicks, edit_clicks, save_clicks, edit_data, parse
     return True, body
 
 
+DOUBLE_CLICK_SECONDS = 5      # the same receipt saved this recently is a double click
+_SAVE_LOCK = threading.Lock()
+
+
+def _just_saved(merchant, date, total) -> bool:
+    wanted_merchant = normalize_merchant(merchant)
+    return any(
+        row.get("source") == "receipt_scan" and row["date"] == date
+        and normalize_merchant(row.get("merchant")) == wanted_merchant
+        and round(row["amount"], 2) == round(total, 2)
+        and is_recent(row.get("timestamp"), DOUBLE_CLICK_SECONDS)
+        for row in fetch_expenses()
+    )
+
+
 @callback(
     Output("receipt-save-result", "children"),
     Output("receipt-recent-list", "children"),
@@ -303,26 +320,33 @@ def save_receipt(n_clicks, edit_data, parsed_data):
                 dash.no_update,
                 dash.no_update,
             )
-        items = data.get("items") or []
+        with _SAVE_LOCK:      # a double click on "Date is correct" must not save the receipt twice
+            if _just_saved(merchant, date, total_val):
+                return (
+                    dbc.Alert("Already saved a moment ago.", color="info", dismissable=True),
+                    dash.no_update,
+                    dash.no_update,
+                )
+            items = data.get("items") or []
 
-        item_cats = [str(item.get("category") or "Miscellaneous") for item in items]
-        parent_category = Counter(item_cats).most_common(1)[0][0] if item_cats else "Miscellaneous"
+            item_cats = [str(item.get("category") or "Miscellaneous") for item in items]
+            parent_category = Counter(item_cats).most_common(1)[0][0] if item_cats else "Miscellaneous"
 
-        parent_id = insert_expense(
-            amount=total_val,
-            category=parent_category,
-            description=f"Receipt: {merchant}",
-            merchant=merchant,
-            date=date,
-            source="receipt_scan",
-        )
-        for item in items:
-            insert_expense_item(
-                parent_id=parent_id,
-                amount=float(item.get("amount") or 0),
-                description=str(item.get("description") or ""),
-                category=str(item.get("category") or "Miscellaneous"),
+            parent_id = insert_expense(
+                amount=total_val,
+                category=parent_category,
+                description=f"Receipt: {merchant}",
+                merchant=merchant,
+                date=date,
+                source="receipt_scan",
             )
+            for item in items:
+                insert_expense_item(
+                    parent_id=parent_id,
+                    amount=float(item.get("amount") or 0),
+                    description=str(item.get("description") or ""),
+                    category=str(item.get("category") or "Miscellaneous"),
+                )
 
         recent = _recent_saves()
         return (
