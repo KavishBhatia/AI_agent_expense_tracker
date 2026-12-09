@@ -298,7 +298,8 @@ body {
         padding: 10px 8px;
     }
 
-    .kpi-card h3 {
+    .kpi-card h3,
+    .kpi-card h4 {
         font-size: 1.15rem;
     }
 

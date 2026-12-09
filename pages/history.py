@@ -84,14 +84,16 @@ _CAT_OPTIONS = [{"label": "All Categories", "value": ""}] + [
 _CARD_STYLE = {"borderTop": "3px solid #14b8a6", "borderRadius": "8px"}
 
 
-def _stat_card(label: str, value: str, sub: str = ""):
+def _stat_card(label: str, value: str, sub: str = "", xs: int = 12):
+    """A phone shows `xs` of 12 columns (the two averages side by side, the long last-purchase text
+    on its own row); a laptop shows three across."""
     body_children = [
         html.P(label, className="text-muted small mb-1"),
         html.H4(value, className="mb-0"),
     ]
     if sub:
         body_children.append(html.Small(sub, className="text-muted"))
-    return dbc.Col(dbc.Card(dbc.CardBody(body_children), style=_CARD_STYLE), md=4)
+    return dbc.Col(dbc.Card(dbc.CardBody(body_children), style=_CARD_STYLE, className="kpi-card"), xs=xs, md=4)
 
 
 def _fmt(iso: str) -> str:
@@ -328,10 +330,10 @@ def update_stat_cards(category: str, _deleted, _cat_updated, _expense_updated):
         last_text = "No purchases yet"
         last_sub = ""
     return dbc.Row([
-        _stat_card("Avg / Week", f"€{avg_week:.2f}", "Mon–Sun, all time"),
-        _stat_card("Avg / Month", f"€{avg_month:.2f}", "1st–last day, all time"),
-        _stat_card("Last Purchase", last_text, last_sub),
-    ])
+        _stat_card("Avg / Week", f"€{avg_week:.2f}", "Mon–Sun, all time", xs=6),
+        _stat_card("Avg / Month", f"€{avg_month:.2f}", "1st–last day, all time", xs=6),
+        _stat_card("Last Purchase", last_text, last_sub, xs=12),
+    ], className="gy-2")
 
 
 _PAGE_SIZE = 10
