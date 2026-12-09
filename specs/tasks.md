@@ -79,5 +79,7 @@
 - [x] Double-click guards (recurring, trips, receipts) and a multi-item undo toast with per-entry expiry (PR #71)
 - [x] Phone layouts: Add Expense, History (cards, one-row filters, search icon), Dashboard, Budgets sliders, Recurring cards (PR #72), Trip detail cards (PR #73); teal theme; Scan Receipt buttons (PR #74)
 - [ ] Check the recent pages on a real phone after a redeploy (search icon, card buttons, undo toast)
+- [x] CI/CD: `.github/workflows/ci.yml` tests every PR and deploys the tested commit after a merge to `main` over SSH (forced-command deploy key, pinned host key, health check with rollback, `scripts/deploy_server.sh`); one-time setup in the deploy guide
+- [ ] One-time CI/CD setup on the server and in GitHub (deploy key, `production` environment, secrets, `DEPLOY_ENABLED=true`), then check the first automatic deploy
 - [ ] Merchant aliases (bank name -> your own name) once Apple Pay names have been seen
 - [ ] Left out on purpose: bank CSV import details ("nan" merchant, merchant-less duplicates, signed amounts); offline parser quirks ("spent on 12.50 pizza"); SQLite WAL and busy timeout; "Recent expenses" ordered by id; a lone "—" line on trip cards without a description

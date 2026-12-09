@@ -246,6 +246,44 @@ docker compose up -d --build
 
 Roll back with `git checkout <previous-commit>` and the same `docker compose up -d --build`. The data in `./data` is untouched by rebuilds.
 
+### Automatic deploys (GitHub Actions)
+
+`.github/workflows/ci.yml` runs the tests on every pull request. After a merge to `main` it runs them again and, if they pass, deploys that exact commit to the server over SSH. The server side is `scripts/deploy_server.sh`, installed once as `/usr/local/bin/expenseai-deploy`. It accepts only `deploy <40-character commit sha>`, checks the commit is on `origin/main`, fast-forwards the checkout, makes a safety copy of the databases, runs `docker compose up -d --build`, and waits for `/healthz`. If the new version does not become healthy it goes back to the previous commit and the GitHub run turns red. The data in `./data` is never touched.
+
+The deploy key can do **only** that one job (forced command plus `restrict`: no shell, no port forwarding), and it only exists in a GitHub Environment limited to `main`. Pull requests from forks never get the secrets. Port 22 must be reachable from GitHub (open to all, key-only login): if you narrow it to your own IP in the security list, deploys stop working.
+
+**One-time setup** (nothing secret goes into chat or into the repo):
+
+1. **New deploy-only key on your laptop**, in a scratch folder (not `~/.ssh`; your `oracle_expenseai` key stays untouched):
+   ```bash
+   mkdir ~/deploykey-tmp && cd ~/deploykey-tmp
+   ssh-keygen -t ed25519 -f deploy_key -N "" -C expenseai-github-deploy
+   ssh-keyscan -t ed25519 <public-ip> > known_hosts
+   ssh-keygen -lf known_hosts
+   ```
+   Check that the fingerprint printed by the last command equals the one on the server: `ssh-keygen -lf /etc/ssh/ssh_host_ed25519_key.pub` (run it over your normal SSH login). That is what protects the deploy from a man in the middle.
+2. **On the server**, install the script and allow the key to run only it:
+   ```bash
+   cd ~/AI_agent_expense_tracker && git pull
+   sudo install -m 755 -o root -g root scripts/deploy_server.sh /usr/local/bin/expenseai-deploy
+   echo 'command="/usr/local/bin/expenseai-deploy",restrict <paste the single line from deploy_key.pub>' >> ~/.ssh/authorized_keys
+   ```
+   The login user must be allowed to run `docker compose` (it already is if you update by hand). Re-run the `sudo install` line whenever `scripts/deploy_server.sh` changes in the repo.
+3. **GitHub environment and secrets** (on the laptop, in `~/deploykey-tmp`, with `gh` logged in):
+   ```bash
+   gh api -X PUT repos/<owner>/<repo>/environments/production \
+     -F 'deployment_branch_policy[protected_branches]=false' -F 'deployment_branch_policy[custom_branch_policies]=true'
+   gh api -X POST repos/<owner>/<repo>/environments/production/deployment-branch-policies -f name=main
+   gh secret set DEPLOY_HOST --env production --body "<public-ip or domain>"
+   gh secret set DEPLOY_USER --env production --body "ubuntu"
+   gh secret set DEPLOY_SSH_KEY --env production < deploy_key
+   gh secret set DEPLOY_KNOWN_HOSTS --env production < known_hosts
+   rm -P deploy_key && cd ~ && rm -r ~/deploykey-tmp      # the private key now lives only in GitHub
+   ```
+4. **Switch it on last**: `gh variable set DEPLOY_ENABLED --body true`. Until then the `deploy` job is skipped, so nothing turns red.
+
+**Day to day:** merge a pull request and watch the **Actions** tab; a few minutes later the server runs that commit (`git log -1` on the server shows it). **Redeploy** without a code change: Actions → CI → *Run workflow*. **Switch off:** `gh variable set DEPLOY_ENABLED --body false`. **Roll back a bad release:** revert the merge in a pull request; the pipeline deploys the revert. The script only moves forward on `origin/main`, so for an emergency by hand use the manual commands above (`git checkout <previous-commit>` on the server; then `git checkout main` again before the next automatic deploy).
+
 ### Applying hardening to a running server
 
 A hardening update (forced login, security headers, upload limit, log rotation, Berlin time) needs no change in `.env`. On the server:
