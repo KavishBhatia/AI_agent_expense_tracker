@@ -131,6 +131,88 @@ body {
     }
 }
 
+/* Recurring on phones: same card idea as History, so Edit / Pause / delete are reachable. */
+@media (max-width: 767.98px) {
+    .rec-table thead {
+        display: none;
+    }
+
+    .rec-table tr {
+        display: grid;
+        grid-template-columns: 1fr auto;
+        grid-template-areas:
+            "desc amount"
+            "cat monthly"
+            "freq next"
+            "status actions";
+        gap: 2px 12px;
+        align-items: center;
+        padding: 10px 4px;
+        border-bottom: 1px solid #dee2e6;
+        background-color: #fff;
+    }
+
+    .rec-table td {
+        display: block;
+        padding: 0;
+        border: 0;
+        box-shadow: none;
+        background-color: transparent;
+    }
+
+    .rec-table .rec-desc {
+        grid-area: desc;
+    }
+
+    .rec-table .rec-amount {
+        grid-area: amount;
+        font-weight: 600;
+    }
+
+    .rec-table .rec-cat {
+        grid-area: cat;
+    }
+
+    .rec-table .rec-monthly {
+        grid-area: monthly;
+        font-size: 0.85rem;
+    }
+
+    .rec-table .rec-monthly::after {
+        content: " per month";
+    }
+
+    .rec-table .rec-freq {
+        grid-area: freq;
+    }
+
+    .rec-table .rec-next {
+        grid-area: next;
+        text-align: right;
+        font-size: 0.85rem;
+    }
+
+    .rec-table .rec-next::before {
+        content: "Next due ";
+        color: #6c757d;
+    }
+
+    .rec-table .rec-status {
+        grid-area: status;
+        margin-top: 6px;
+    }
+
+    .rec-table .rec-actions {
+        grid-area: actions;
+        margin-top: 6px;
+    }
+
+    .rec-table .rec-actions .btn {
+        min-height: 40px;
+        min-width: 44px;
+    }
+}
+
 /* Dashboard */
 @media (min-width: 768px) {
     .dash-period {

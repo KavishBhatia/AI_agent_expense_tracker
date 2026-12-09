@@ -80,13 +80,13 @@ def _row(item: dict):
         html.Td([
             html.Div(item["description"], className="fw-semibold"),
             html.Small(item["merchant"] or "", className="text-muted"),
-        ]),
-        html.Td(item["category"], className="small"),
-        html.Td(item["frequency"].capitalize()),
-        html.Td(f"€{item['amount']:.2f}", className="text-end"),
-        html.Td(f"€{monthly:.2f}", className="text-end text-muted"),
-        html.Td(_fmt(item["next_due"]) if status == "Active" else "—"),
-        html.Td(_status_badge(status)),
+        ], className="rec-desc"),
+        html.Td(item["category"], className="small rec-cat"),
+        html.Td(item["frequency"].capitalize(), className="rec-freq"),
+        html.Td(f"€{item['amount']:.2f}", className="text-end rec-amount"),
+        html.Td(f"€{monthly:.2f}", className="text-end text-muted rec-monthly"),
+        html.Td(_fmt(item["next_due"]) if status == "Active" else "—", className="rec-next"),
+        html.Td(_status_badge(status), className="rec-status"),
         html.Td([
             dbc.Button("Edit", id={"type": "rec-edit", "index": item["id"]}, size="sm",
                        color="outline-secondary", className="me-1", n_clicks=0),
@@ -95,7 +95,7 @@ def _row(item: dict):
                        disabled=(status == "Ended")),
             dbc.Button("✕", id={"type": "rec-delete", "index": item["id"]}, size="sm",
                        color="outline-danger", n_clicks=0),
-        ], className="text-nowrap"),
+        ], className="text-nowrap rec-actions"),
     ])
 
 
@@ -112,7 +112,7 @@ def render_table():
             html.Th("Next due"), html.Th("Status"), html.Th(""),
         ])),
         html.Tbody([_row(i) for i in items]),
-    ], hover=True, responsive=True, size="sm", className="align-middle")
+    ], hover=True, responsive=True, size="sm", className="align-middle rec-table")
 
 
 def layout():
