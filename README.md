@@ -8,13 +8,16 @@ A personal expense tracker with a conversational AI agent and a web dashboard. L
 |------|-------------|
 | **Dashboard** | KPI cards, daily/monthly trend, category donut, top merchants, heatmap. Click any bar to drill down into that day's transactions. Recurring expenses (rent, subscriptions…) are hidden by default so everyday spending stays readable; an "Include recurring expenses" switch shows them. |
 | **Add Expense** | Chat with a Gemini-powered agent — "€9.49 at Edeka on 10/06" just works. Pick a date from the date picker or leave it blank for today. If Gemini is unavailable, a backup AI (Groq open models, optional) or built-in offline rules still understand the store, purpose, category and date; see [When Gemini is unavailable](#when-gemini-is-unavailable). |
-| **Import CSV** | Upload a CSV (UTF-8 or a German Excel export, comma or semicolon separated), auto-detect date/cost/merchant columns (DD/MM/YYYY aware, amounts like 1.234,50), preview before committing, get per-row error detail on failures. |
+| **Import CSV** | Upload a CSV (UTF-8 or a German Excel export, comma or semicolon separated), auto-detect date/cost/merchant columns (DD/MM/YYYY aware, amounts like 1.234,50), preview before committing, get per-row error detail on failures. Rows with an amount of zero or below, an invalid category or date are refused and listed as failed. **Re-categorise all** asks for confirmation, never writes "Miscellaneous" over real categories when Gemini fails, and leaves expenses you corrected after an offline save alone. |
 | **Scan Receipt** | Upload a receipt photo — Gemini Vision extracts the merchant, total, and individual line items into an editable table before saving. |
-| **History** | Search expenses by keyword, see per-category averages, edit entries, and delete with confirmation and undo. A notice offers to re-check expenses that were saved while Gemini was down. Expenses added by a recurring item carry a "recurring" badge, and a "Show" filter lists all, only recurring, or hides recurring. |
-| **Trips** | Track expenses per trip in a separate database: add manually or import CSV, edit, and get duplicate detection plus a daily chart. Deleting a trip or a single trip expense shows an **Undo** toast, like the main expenses. |
+| **History** | Search expenses by keyword (on a phone behind a magnifier icon), see per-category averages, edit entries, and delete with confirmation and undo. **Export CSV** is safe to open in Excel or Sheets (text that looks like a formula is quoted) and carries a BOM so German Excel shows umlauts and €. A notice offers to re-check expenses that were saved while Gemini was down. Expenses added by a recurring item carry a "recurring" badge, and a "Show" filter lists all, only recurring, or hides recurring. |
+| **Trips** | Track expenses per trip in a separate database: add manually or import CSV, edit, and get duplicate detection plus a daily chart. Deleting a trip or a single trip expense shows an **Undo** toast, like the main expenses. Importing the same CSV again does not double the rows (duplicates are counted, so two identical purchases in one file are both kept); zero, negative and absurd amounts are skipped, with the reason shown. |
 | **Budgets** | Set a monthly limit per category; the dashboard shows progress bars and alerts. |
-| **Recurring** | Add fixed costs (rent, subscriptions, insurance) once; they are added automatically every week, month or year. Shows your normalised monthly cost of everything recurring next to this month's real spending. Pause, resume, edit or end an item any time. |
+| **Recurring** | Add fixed costs (rent, subscriptions, insurance) once; they are added automatically every week, month or year. Shows your normalised monthly cost of everything recurring next to this month's real spending. Pause, resume, edit or end an item any time; extending the end date of an ended item never back-fills the missed months. |
 | **Backup** | Daily backup of both databases, locally and to Google Drive (see `scripts/`; on a server a nightly cron job runs it, see the [deploy guide](docs/deploy-oracle.md)). |
+| **Apple Pay Shortcut** | An iOS Shortcut can add an expense right after an Apple Pay payment: `POST /api/expense` with its own token (not the login), see [docs/ios-shortcut.md](docs/ios-shortcut.md). Spending arrives as a positive amount; refunds are added or deleted by hand. |
+| **Phone layout** | Every page works on a phone: History, Recurring and trip expenses become cards (all buttons reachable), the chat box fits the screen, filters sit in one row. Check on a real phone after a redeploy. |
+| **Safety nets** | Nothing invalid is saved (amount must be above 0, date `YYYY-MM-DD`, known category in the chat and CSV paths; amounts are rounded to cents). The duplicate check ignores deleted expenses. A double click on Save (recurring item, trip, receipt) creates nothing twice. The Dashboard undo toast keeps up to 20 deletions, each for 10 seconds. |
 | **Login** | Optional username and password for the whole app (every page and callback), with a lockout after repeated failures. Required when running online. |
 
 ## Tech stack
@@ -25,7 +28,7 @@ A personal expense tracker with a conversational AI agent and a web dashboard. L
 - **Database** — SQLite (auto-created on first run, no setup needed)
 - **Data** — pandas
 - **Login** — Flask signed session cookie, scrypt password hash (`werkzeug.security`)
-- **Online** — Docker, gunicorn (one worker), Caddy for automatic HTTPS
+- **Online** — Docker, gunicorn (one worker), Caddy for automatic HTTPS, security headers, a 25 MB request limit, log rotation and `TZ=Europe/Berlin`; `APP_ENV=production` is forced in `docker-compose.yml`, so the app can never start without a login
 
 ## Setup
 
@@ -94,7 +97,8 @@ AI_agent_expense_tracker/
 ├── uv.lock
 ├── .env.example
 ├── Dockerfile / docker-compose.yml / Caddyfile   # container, HTTPS proxy, data volume
-├── docs/                           # deploy guide, security and operations, phone usage
+├── assets/custom.css               # theme (teal) and the phone layouts
+├── docs/                           # deploy guide, security and operations, phone usage, iOS Shortcut
 ├── pages/                          # Dash multi-page UI
 │   ├── dashboard.py
 │   ├── add_expense.py
@@ -111,6 +115,10 @@ AI_agent_expense_tracker/
 │   ├── tools.py                    # Agent tools (add, list, calculate…)
 │   ├── auth.py                     # Login: config, guard, lockout, /login and /logout
 │   ├── config.py                   # HOST / PORT / APP_DEBUG
+│   ├── shortcut.py                 # POST /api/expense for the Apple Pay Shortcut (Bearer token)
+│   ├── csv_io.py                   # CSV decoding, amount parsing, spreadsheet-safe cells
+│   ├── dates.py                    # CSV date parsing
+│   ├── double_submit.py            # "saved a moment ago" check for double clicks
 │   ├── paths.py                    # Database and backup locations (env overrides)
 │   ├── db.py                       # SQLite layer (expenses.db)
 │   ├── recurring.py                # Recurring expenses: schedule, catch-up, monthly cost
@@ -122,7 +130,7 @@ AI_agent_expense_tracker/
 │   ├── receipt_scanner.py          # Gemini Vision receipt parsing
 │   ├── charts.py                   # Plotly figure builders
 │   └── agent_bridge.py             # Sync bridge from Dash → async ADK
-├── scripts/                        # Backup script, schedule installers, hash_password.py
+├── scripts/                        # Backup script, schedule installers, hash_password.py, make_token.py
 ├── specs/                          # Plan, spec, data model, tool contracts
 └── tests/
     ├── test_db.py
@@ -144,6 +152,12 @@ AI_agent_expense_tracker/
     ├── test_auth.py
     ├── test_prod_config.py
     ├── test_paths.py
+    ├── test_shortcut_api.py        # Apple Pay endpoint
+    ├── test_input_safety.py        # validation, duplicate checks, safe re-categorise
+    ├── test_double_submit_and_undo.py
+    ├── test_export_and_trip_import_safety.py
+    ├── test_deploy_hardening.py    # compose and Caddyfile settings
+    ├── test_mobile_*.py            # phone layouts (CSS and markup)
     ├── test_pages_*.py             # Dash page callbacks (budgets, trips, dashboard, history, import, scan…)
     └── test_receipt_scanner.py
 ```

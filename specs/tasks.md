@@ -70,3 +70,14 @@
 - [x] Restore tested on the server (check, swap with a `pre-restore` copy, app verified); deploy guide section 8 corrected (`sudo`, placeholder, what a restore loses)
 - [x] Shortcut endpoint live and answering `added` from curl
 - [ ] Real Apple Pay payment through the Shortcut on the phone; update `docs/ios-shortcut.md` with the working Shortcut (name prompt, amount format)
+
+## Review fixes and phone layouts (2026-12)
+- [x] Whole-app review (data layer, pages, security, deploy) with every finding verified before fixing
+- [x] Input safety (PR #68): confirmed, strict "Re-categorise all"; validation on save (amount > 0, ISO date, known category in chat/CSV paths, cents); duplicate check ignores deleted rows; receipt discount lines allowed; a bad legacy `expenses.csv` row no longer stops start-up
+- [x] Spreadsheet-safe History export with BOM; trip CSV import without duplicates and with skip reasons (PR #69)
+- [x] Extending an ended recurring item's end date no longer back-fills (PR #70)
+- [x] Double-click guards (recurring, trips, receipts) and a multi-item undo toast with per-entry expiry (PR #71)
+- [x] Phone layouts: Add Expense, History (cards, one-row filters, search icon), Dashboard, Budgets sliders, Recurring cards (PR #72), Trip detail cards (PR #73); teal theme; Scan Receipt buttons (PR #74)
+- [ ] Check the recent pages on a real phone after a redeploy (search icon, card buttons, undo toast)
+- [ ] Merchant aliases (bank name -> your own name) once Apple Pay names have been seen
+- [ ] Left out on purpose: bank CSV import details ("nan" merchant, merchant-less duplicates, signed amounts); offline parser quirks ("spent on 12.50 pizza"); SQLite WAL and busy timeout; "Recent expenses" ordered by id; a lone "—" line on trip cards without a description
