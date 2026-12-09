@@ -199,13 +199,13 @@ def render_trip(search):
 
     expense_rows = [
         html.Tr([
-            html.Td(_fmt(e["date"])),
-            html.Td(e["merchant"] or "—"),
+            html.Td(_fmt(e["date"]), className="trip-date"),
+            html.Td(e["merchant"] or "—", className="trip-store"),
             html.Td(html.Span(e["category"], className="small",
                               style={"backgroundColor": "#f43f5e", "color": "#fff",
-                                     "borderRadius": "4px", "padding": "2px 7px"})),
-            html.Td(e["description"] or "—", className="text-muted small"),
-            html.Td(f"€{e['amount']:.2f}", className="fw-semibold text-end"),
+                                     "borderRadius": "4px", "padding": "2px 7px"}), className="trip-cat"),
+            html.Td(e["description"] or "—", className="text-muted small trip-desc"),
+            html.Td(f"€{e['amount']:.2f}", className="fw-semibold text-end trip-amount"),
             html.Td([
                 dbc.Button("✎", id={"type": "edit-trip-expense", "index": e["id"]},
                            size="sm", color="link", title="Edit expense",
@@ -213,7 +213,7 @@ def render_trip(search):
                 dbc.Button("×", id={"type": "del-trip-expense", "index": e["id"]},
                            size="sm", color="link", title="Delete expense",
                            style={"color": "#dc3545", "padding": "0 4px", "lineHeight": "1"}),
-            ], className="text-center text-nowrap"),
+            ], className="text-center text-nowrap trip-actions"),
         ])
         for e in expenses
     ]
@@ -326,10 +326,10 @@ def render_trip(search):
                 ])),
                 html.Tbody(expense_rows if expense_rows else [
                     html.Tr([html.Td("No expenses yet", colSpan=6,
-                                     className="text-muted text-center")])
+                                     className="text-muted text-center")], className="trip-empty")
                 ]),
             ],
-            hover=True, responsive=True, size="sm",
+            hover=True, responsive=True, size="sm", className="trip-table",
         ),
     ]
     return content, trip_id

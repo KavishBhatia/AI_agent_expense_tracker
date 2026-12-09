@@ -131,6 +131,78 @@ body {
     }
 }
 
+/* Trip detail on phones: each expense becomes a card (like History), so edit and delete are reachable. */
+@media (max-width: 767.98px) {
+    .trip-table thead {
+        display: none;
+    }
+
+    .trip-table tr {
+        display: grid;
+        grid-template-columns: 1fr 96px;
+        grid-template-areas:
+            "store amount"
+            "desc desc"
+            "date date"
+            "cat actions";
+        gap: 2px 12px;
+        align-items: center;
+        padding: 10px 4px;
+        border-bottom: 1px solid #dee2e6;
+        background-color: #fff;
+    }
+
+    .trip-table tr.trip-empty {
+        display: block;
+        padding: 10px 4px;
+    }
+
+    .trip-table td {
+        display: block;
+        padding: 0;
+        border: 0;
+        box-shadow: none;
+        background-color: transparent;
+    }
+
+    .trip-table .trip-store {
+        grid-area: store;
+        font-weight: 600;
+    }
+
+    .trip-table .trip-amount {
+        grid-area: amount;
+        text-align: right;
+    }
+
+    .trip-table .trip-desc {
+        grid-area: desc;
+    }
+
+    .trip-table .trip-date {
+        grid-area: date;
+    }
+
+    .trip-table .trip-cat {
+        grid-area: cat;
+        margin-top: 6px;
+    }
+
+    .trip-table .trip-actions {
+        grid-area: actions;
+        margin-top: 6px;
+        text-align: right !important;
+    }
+
+    /* the two buttons carry inline padding, so size and padding need !important */
+    .trip-table .trip-actions .btn {
+        font-size: 1.4rem !important;
+        min-width: 44px;
+        min-height: 40px;
+        padding: 0 !important;
+    }
+}
+
 /* Dashboard */
 @media (min-width: 768px) {
     .dash-period {
