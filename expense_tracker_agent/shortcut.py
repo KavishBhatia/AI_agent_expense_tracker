@@ -109,17 +109,21 @@ def init_shortcut_api(server: Flask, env: Mapping[str, str],
             return _error("not found", 404)
         address = request.remote_addr or "unknown"
         if limiter.is_locked(address):
+            METRICS.shortcut_request("locked")
             return _error("too many failed attempts", 429)
         if not hmac.compare_digest(_bearer_token().encode(), token.encode()):
             limiter.record_failure(address)
+            METRICS.shortcut_request("unauthorized")
             return _error("unauthorized", 401)
         limiter.reset(address)
 
         body = request.get_json(silent=True)
         if not isinstance(body, dict):
+            METRICS.shortcut_request("bad_request")
             return _error("send JSON like {\"text\": \"4.80 Edeka milk\"}", 400)
         text = body.get("text")
         if not isinstance(text, str) or not text.strip() or len(text.strip()) > MAX_TEXT_LENGTH:
+            METRICS.shortcut_request("bad_request")
             return _error(f"text must be 1 to {MAX_TEXT_LENGTH} characters", 400)
         day = body.get("date")
         if day is not None:
@@ -128,9 +132,11 @@ def init_shortcut_api(server: Flask, env: Mapping[str, str],
                     raise ValueError
                 _date.fromisoformat(day)
             except ValueError:
+                METRICS.shortcut_request("bad_request")
                 return _error("date must look like 2026-12-01", 400)
         with METRICS.timed("api_expense"):
             result = add_from_text(text.strip(), day)
+        METRICS.shortcut_request(result["status"])
         return jsonify(result), (422 if result["status"] == "error" else 200)
 
     server.add_url_rule(API_PATH, "api_expense", view, methods=["POST"])

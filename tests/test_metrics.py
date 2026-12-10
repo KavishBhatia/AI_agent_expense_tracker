@@ -5,7 +5,7 @@ from unittest.mock import patch
 
 import pytest
 from flask import Flask
-from prometheus_client import CollectorRegistry
+from prometheus_client import CollectorRegistry, generate_latest
 
 from expense_tracker_agent import db, fallback, metrics
 
@@ -55,18 +55,19 @@ def test_provider_counter_counts_each_provider(m, reg):
     assert value(reg, "expenseai_chat_replies_total", {"provider": "offline"}) == 1
 
 
-def test_unknown_provider_is_refused_so_labels_stay_bounded(m):
-    with pytest.raises(ValueError):
-        m.chat_reply("some user text")
+def test_unknown_provider_is_ignored_so_labels_stay_bounded_and_nothing_raises(m, reg):
+    m.chat_reply("some user text")
+    assert value(reg, "expenseai_chat_replies_total", {"provider": "some user text"}) is None
+    assert b"some user text" not in generate_latest(reg)
 
 
 def test_request_timer_records_the_route(m, reg):
     with m.timed("chat"):
         pass
     assert value(reg, "expenseai_request_seconds_count", {"route": "chat"}) == 1
-    with pytest.raises(ValueError):
-        with m.timed("/anything?user=input"):
-            pass
+    with m.timed("/anything?user=input"):     # unknown route: not timed, never raises
+        pass
+    assert value(reg, "expenseai_request_seconds_count", {"route": "/anything?user=input"}) is None
 
 
 def test_expenses_added_counts_by_source_and_collapses_unknown_sources(m, reg):
@@ -176,7 +177,7 @@ def test_recurring_and_reviewed_sources_have_their_own_label(m, reg):
     m.expense_added("chat_reviewed")
     assert value(reg, "expenseai_expenses_added_total", {"source": "recurring"}) == 1
     assert value(reg, "expenseai_expenses_added_total", {"source": "chat_reviewed"}) == 1
-    assert value(reg, "expenseai_expenses_added_total", {"source": "other"}) is None
+    assert value(reg, "expenseai_expenses_added_total", {"source": "other"}) == 0
 
 
 def test_recurring_occurrence_is_counted_once_and_a_repeat_is_not():
@@ -233,3 +234,120 @@ def test_token_does_not_open_the_proxy_block(m):
 def test_a_short_token_is_refused_at_start(m):
     with pytest.raises(metrics.MetricsConfigError):
         token_client(m, {"METRICS_TOKEN": "short"})
+
+
+# --- counters start at 0, so the first real event is counted by increase() ---
+
+def test_every_label_combination_exists_at_zero_from_the_start(m, reg):
+    for provider in metrics.PROVIDERS:
+        assert value(reg, "expenseai_chat_replies_total", {"provider": provider}) == 0
+    for source in metrics.SOURCES + ("other",):
+        assert value(reg, "expenseai_expenses_added_total", {"source": source}) == 0
+    for route in metrics.ROUTES:
+        assert value(reg, "expenseai_request_seconds_count", {"route": route}) == 0
+    for status in metrics.SHORTCUT_STATUSES:
+        assert value(reg, "expenseai_shortcut_requests_total", {"status": status}) == 0
+    assert value(reg, "expenseai_duplicate_blocked_total") == 0
+
+
+def test_the_first_event_goes_from_zero_to_one(m, reg):
+    assert value(reg, "expenseai_chat_replies_total", {"provider": "gemini"}) == 0
+    m.chat_reply("gemini")
+    assert value(reg, "expenseai_chat_replies_total", {"provider": "gemini"}) == 1
+
+
+def test_series_count_matches_the_label_lists_so_a_new_label_shows_up_here(m, reg):
+    buckets = len(metrics.Histogram.DEFAULT_BUCKETS)             # already includes the +Inf bucket
+    per_counter = 2                                              # the value and its _created time
+    expected = (len(metrics.PROVIDERS) * per_counter
+                + (len(metrics.SOURCES) + 1) * per_counter
+                + len(metrics.SHORTCUT_STATUSES) * per_counter
+                + per_counter                                    # duplicates
+                + len(metrics.ROUTES) * (buckets + 3)            # buckets, count, sum, _created
+                + 1)                                             # newest backup file time
+    assert sum(len(f.samples) for f in reg.collect()) == expected
+
+
+def test_a_failing_counter_never_changes_the_shortcut_response():
+    c = shortcut_client()
+    with patch("expense_tracker_agent.shortcut.add_from_text",
+               return_value={"status": "something-new", "message": "saved"}):
+        response = post(c)
+    assert response.status_code == 200
+    assert response.get_json()["message"] == "saved"
+    with patch.object(metrics.METRICS._shortcut, "labels", side_effect=RuntimeError("boom")):
+        with patch("expense_tracker_agent.shortcut.add_from_text",
+                   return_value={"status": "added", "message": "saved"}):
+            assert post(c).status_code == 200
+
+
+# --- Shortcut requests by outcome ---
+
+def test_shortcut_request_counter_by_status(m, reg):
+    m.shortcut_request("added")
+    m.shortcut_request("unauthorized")
+    assert value(reg, "expenseai_shortcut_requests_total", {"status": "added"}) == 1
+    assert value(reg, "expenseai_shortcut_requests_total", {"status": "unauthorized"}) == 1
+
+
+def test_unknown_shortcut_status_is_counted_as_error_and_never_raises(m, reg):
+    before = value(reg, "expenseai_shortcut_requests_total", {"status": "error"})
+    m.shortcut_request("whatever the client sent")
+    assert value(reg, "expenseai_shortcut_requests_total", {"status": "error"}) == before + 1
+    assert b"whatever the client sent" not in generate_latest(reg)
+
+
+SHORT_TOKEN = "t" * 48
+
+
+def shortcut_client():
+    from expense_tracker_agent import shortcut
+    server = Flask(__name__)
+    shortcut.init_shortcut_api(server, {"API_TOKEN": SHORT_TOKEN})
+    return server.test_client()
+
+
+def shortcut_count(status):
+    return _count("expenseai_shortcut_requests_total", {"status": status})
+
+
+def post(c, token=SHORT_TOKEN, json=None):
+    return c.post("/api/expense", json=json if json is not None else {"text": "1 x"},
+                  headers={"Authorization": f"Bearer {token}"})
+
+
+def test_shortcut_counts_a_rejected_token_and_a_bad_request():
+    c = shortcut_client()
+    unauthorized, bad = shortcut_count("unauthorized"), shortcut_count("bad_request")
+    assert post(c, token="x" * 48).status_code == 401
+    assert post(c, json={"nope": 1}).status_code == 400
+    assert shortcut_count("unauthorized") == unauthorized + 1
+    assert shortcut_count("bad_request") == bad + 1
+
+
+def test_shortcut_counts_added_duplicate_and_error_results():
+    c = shortcut_client()
+    before = {s: shortcut_count(s) for s in ("added", "duplicate", "error")}
+    for status in ("added", "duplicate", "error"):
+        with patch("expense_tracker_agent.shortcut.add_from_text",
+                   return_value={"status": status, "message": "m"}):
+            post(c)
+    for status in ("added", "duplicate", "error"):
+        assert shortcut_count(status) == before[status] + 1
+
+
+def test_shortcut_counts_a_locked_address():
+    c = shortcut_client()
+    locked = shortcut_count("locked")
+    for _ in range(5):
+        post(c, token="y" * 48)
+    assert post(c, token=SHORT_TOKEN).status_code == 429
+    assert shortcut_count("locked") == locked + 1
+
+
+def test_shortcut_counts_an_invalid_date_and_an_empty_text_as_bad_requests():
+    c = shortcut_client()
+    before = shortcut_count("bad_request")
+    assert post(c, json={"text": "1 x", "date": "not-a-date"}).status_code == 400
+    assert post(c, json={"text": "   "}).status_code == 400
+    assert shortcut_count("bad_request") == before + 2
