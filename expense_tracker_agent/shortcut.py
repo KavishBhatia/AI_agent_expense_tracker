@@ -15,6 +15,7 @@ from flask import Flask, jsonify, request
 from expense_tracker_agent import agent_bridge, fallback
 from expense_tracker_agent.auth import LoginLimiter
 from expense_tracker_agent.db import fetch_expenses, relabel_source
+from expense_tracker_agent.metrics import METRICS
 
 log = logging.getLogger(__name__)
 
@@ -71,6 +72,8 @@ def _add_from_text_exclusive(text: str, date: Optional[str]) -> dict:
             status = "duplicate" if "Possible duplicate" in message else "error"
             return {"status": status, "message": message}
 
+    if reply:
+        METRICS.chat_reply("gemini")
     new_rows = _gemini_rows_since(before)
     if new_rows:
         relabel_source([r["id"] for r in new_rows], _GEMINI_SOURCE, SOURCE_APPLE_PAY)
@@ -126,7 +129,8 @@ def init_shortcut_api(server: Flask, env: Mapping[str, str],
                 _date.fromisoformat(day)
             except ValueError:
                 return _error("date must look like 2026-12-01", 400)
-        result = add_from_text(text.strip(), day)
+        with METRICS.timed("api_expense"):
+            result = add_from_text(text.strip(), day)
         return jsonify(result), (422 if result["status"] == "error" else 200)
 
     server.add_url_rule(API_PATH, "api_expense", view, methods=["POST"])

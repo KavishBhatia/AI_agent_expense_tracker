@@ -2,6 +2,7 @@
 from datetime import date as _date
 from typing import Optional
 
+from expense_tracker_agent.metrics import METRICS
 from expense_tracker_agent.db import (
     expense_exists,
     fetch_expense_items,
@@ -77,6 +78,7 @@ def add_expense(
         return f"Error: not saved — {exc}."
     canonical = normalize_merchant(merchant)
     if canonical and expense_exists(resolved_date, canonical, amount):
+        METRICS.duplicate_blocked()
         return (
             f"⚠️ Possible duplicate: a {canonical} expense of €{amount:.2f} "
             f"already exists on {resolved_date}. Expense was NOT saved. "

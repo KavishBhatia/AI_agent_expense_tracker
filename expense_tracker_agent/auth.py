@@ -22,7 +22,7 @@ MAX_FAILURES = 5
 LOCKOUT_SECONDS = 15 * 60
 SESSION_DAYS = 30
 MIN_SECRET_LENGTH = 32
-OPEN_PATHS = frozenset({"/login", "/logout", "/healthz"})
+OPEN_PATHS = frozenset({"/login", "/logout", "/healthz", "/metrics"})  # /metrics: local scraper only, see metrics.py
 # Open to the login guard because they check their own Bearer token (see shortcut.py).
 TOKEN_PATHS = frozenset({"/api/expense"})
 

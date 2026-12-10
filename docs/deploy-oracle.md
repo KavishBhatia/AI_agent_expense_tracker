@@ -311,6 +311,14 @@ What changed: `APP_ENV=production` is now set by `docker-compose.yml` itself, so
 - Rotate an API key: edit `.env`, `docker compose up -d`.
 - The VM is yours to keep patched: `sudo apt-get update && sudo apt-get -y upgrade` now and then, and `docker compose pull caddy && docker compose up -d` for Caddy.
 
+## Metrics (optional)
+
+The app serves Prometheus metrics at `GET /metrics`: replies by model (`gemini`, `groq`, `offline`), request time for chat and `/api/expense`, expenses added by source, blocked duplicates and the time of the newest expenses backup.
+
+- It is for a local scraper only. A request that came through Caddy (it carries `X-Forwarded-For`) gets 404, and the Caddyfile also answers 404 for `/metrics`. Check from outside: `curl -i https://<your-domain>/metrics` must say 404.
+- From the VM, `docker compose exec -T app python -c "import urllib.request as u; print(u.urlopen('http://127.0.0.1:8050/metrics').read().decode())"` shows the numbers.
+- Sending them to Grafana Cloud (free tier) uses a small Grafana Alloy agent on the VM. That setup is not part of this change; any token for it is pasted on the server only, never in chat or the repository.
+
 ## What the `.env` values are
 
 | Value | Meaning |
