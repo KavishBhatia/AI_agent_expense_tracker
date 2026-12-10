@@ -1,5 +1,19 @@
 # ExpenseAI
 
+[![CI](https://img.shields.io/github/actions/workflow/status/KavishBhatia/AI_agent_expense_tracker/ci.yml?branch=main&style=flat-square&label=CI)](https://github.com/KavishBhatia/AI_agent_expense_tracker/actions/workflows/ci.yml)
+![Tests](https://img.shields.io/badge/tests-1396%20passed-brightgreen?style=flat-square)
+<!-- The tests badge is a fixed number. Update it by hand when the count changes. -->
+
+![Python](https://img.shields.io/badge/python-3.11%2B-3776AB?style=flat-square&logo=python&logoColor=white)
+![Dash](https://img.shields.io/badge/Dash-Plotly-119DFF?style=flat-square&logo=plotly&logoColor=white)
+![Google ADK](https://img.shields.io/badge/Google%20ADK-Gemini-4285F4?style=flat-square&logo=google&logoColor=white)
+![Groq](https://img.shields.io/badge/Groq-fallback%20LLM-F55036?style=flat-square)
+![Apple Shortcuts](https://img.shields.io/badge/Apple-Shortcuts-000000?style=flat-square&logo=apple&logoColor=white)
+
+![SQLite](https://img.shields.io/badge/SQLite-003B57?style=flat-square&logo=sqlite&logoColor=white)
+![Docker](https://img.shields.io/badge/Docker-2496ED?style=flat-square&logo=docker&logoColor=white)
+![Caddy](https://img.shields.io/badge/Caddy-HTTPS-1F88C0?style=flat-square&logo=caddy&logoColor=white)
+
 A personal expense tracker you talk to. Type `€9.49 at Edeka` and it logs the date, merchant and category. It also imports CSV history, scans receipts, tracks trips, budgets and recurring costs, and shows it all in a dashboard that works on a phone.
 
 It runs on your laptop, or on a small server behind a login so you can add expenses from anywhere. When the AI is down, it keeps working: Gemini, then Groq, then built-in offline rules.
