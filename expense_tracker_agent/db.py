@@ -444,7 +444,10 @@ def insert_recurring_occurrence(
             "VALUES (?, ?, ?, ?, ?, ?, 'recurring', ?)",
             (amount, normalize_merchant(merchant), category, description, date, ts, recurring_id),
         )
-        return cur.rowcount > 0
+        inserted = cur.rowcount > 0
+    if inserted:
+        METRICS.expense_added("recurring")
+    return inserted
 
 
 def fetch_expenses_by_source(sources) -> list[dict]:

@@ -90,11 +90,11 @@ def test_last_backup_is_newest_expenses_backup_file_time(m, reg, tmp_path):
     os.utime(old, (1000, 1000))
     os.utime(new, (2000, 2000))
     os.utime(other, (9000, 9000))   # trips backups must not count
-    assert value(reg, "expenseai_last_backup_success_timestamp") == 2000
+    assert value(reg, "expenseai_newest_backup_file_timestamp") == 2000
 
 
 def test_last_backup_is_zero_without_any_backup(m, reg):
-    assert value(reg, "expenseai_last_backup_success_timestamp") == 0
+    assert value(reg, "expenseai_newest_backup_file_timestamp") == 0
 
 
 # --- wiring: the real code paths feed the module-level metrics ---
@@ -161,3 +161,75 @@ def test_backup_ai_save_counts_groq_provider():
          patch("expense_tracker_agent.fallback.expense_exists", return_value=False):
         fallback.save_offline("4,20 Groqmetrics Cafe", "2026-01-03")
     assert _count("expenseai_chat_replies_total", {"provider": "groq"}) == before + 1
+
+
+# --- review fixes ---
+
+def test_metrics_response_has_one_prometheus_content_type(m):
+    response = client(m).get("/metrics")
+    from prometheus_client import CONTENT_TYPE_LATEST
+    assert response.headers.getlist("Content-Type") == [CONTENT_TYPE_LATEST]
+
+
+def test_recurring_and_reviewed_sources_have_their_own_label(m, reg):
+    m.expense_added("recurring")
+    m.expense_added("chat_reviewed")
+    assert value(reg, "expenseai_expenses_added_total", {"source": "recurring"}) == 1
+    assert value(reg, "expenseai_expenses_added_total", {"source": "chat_reviewed"}) == 1
+    assert value(reg, "expenseai_expenses_added_total", {"source": "other"}) is None
+
+
+def test_recurring_occurrence_is_counted_once_and_a_repeat_is_not():
+    before = _count("expenseai_expenses_added_total", {"source": "recurring"})
+    rid = 987654
+    assert db.insert_recurring_occurrence(rid, 9.0, "Other", "metrics rec", None, "2026-01-05")
+    assert not db.insert_recurring_occurrence(rid, 9.0, "Other", "metrics rec", None, "2026-01-05")
+    assert _count("expenseai_expenses_added_total", {"source": "recurring"}) == before + 1
+
+
+def test_shortcut_counts_gemini_when_it_saved_a_row_and_then_failed():
+    from expense_tracker_agent import shortcut, tools
+    before = _count("expenseai_chat_replies_total", {"provider": "gemini"})
+
+    def saves_then_fails(message):
+        tools.add_expense(3.3, "gem", "Groceries", "Gemfail Shop", "2026-01-06")
+        raise RuntimeError("timeout")
+
+    with patch("expense_tracker_agent.shortcut.agent_bridge.chat_once", side_effect=saves_then_fails):
+        result = shortcut.add_from_text("3,30 Gemfail Shop")
+    assert result["status"] == "added"
+    assert _count("expenseai_chat_replies_total", {"provider": "gemini"}) == before + 1
+
+
+# --- optional METRICS_TOKEN ---
+
+TOKEN = "m" * 40
+
+
+def token_client(m, env):
+    server = Flask(__name__)
+    metrics.init_metrics(server, m, env)
+    return server.test_client()
+
+
+def test_without_a_token_the_local_scraper_needs_none(m):
+    assert token_client(m, {}).get("/metrics").status_code == 200
+
+
+def test_with_a_token_the_scraper_must_send_it(m):
+    c = token_client(m, {"METRICS_TOKEN": TOKEN})
+    assert c.get("/metrics").status_code == 401
+    assert c.get("/metrics", headers={"Authorization": "Bearer wrong" + "x" * 30}).status_code == 401
+    assert c.get("/metrics", headers={"Authorization": f"Bearer {TOKEN}"}).status_code == 200
+
+
+def test_token_does_not_open_the_proxy_block(m):
+    c = token_client(m, {"METRICS_TOKEN": TOKEN})
+    response = c.get("/metrics", headers={"Authorization": f"Bearer {TOKEN}",
+                                          "X-Forwarded-For": "203.0.113.9"})
+    assert response.status_code == 404
+
+
+def test_a_short_token_is_refused_at_start(m):
+    with pytest.raises(metrics.MetricsConfigError):
+        token_client(m, {"METRICS_TOKEN": "short"})

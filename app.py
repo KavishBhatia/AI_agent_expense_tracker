@@ -32,7 +32,7 @@ app = dash.Dash(
 server = app.server
 # Login first: a visitor who is not logged in must never reach any later hook (e.g. the recurring catch-up).
 auth_config = init_auth(server, os.environ)
-init_metrics(server)  # GET /metrics for the local scraper (404 through the proxy)
+init_metrics(server, env=os.environ)  # GET /metrics for the local scraper (404 through the proxy)
 init_shortcut_api(server, os.environ)  # POST /api/expense for the iOS Shortcut (off without API_TOKEN)
 
 _TOAST_HIDDEN = {"position": "fixed", "bottom": "20px", "right": "20px",

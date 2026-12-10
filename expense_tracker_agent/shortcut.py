@@ -72,9 +72,9 @@ def _add_from_text_exclusive(text: str, date: Optional[str]) -> dict:
             status = "duplicate" if "Possible duplicate" in message else "error"
             return {"status": status, "message": message}
 
-    if reply:
-        METRICS.chat_reply("gemini")
     new_rows = _gemini_rows_since(before)
+    if reply or new_rows:       # Gemini answered, or saved a row before failing
+        METRICS.chat_reply("gemini")
     if new_rows:
         relabel_source([r["id"] for r in new_rows], _GEMINI_SOURCE, SOURCE_APPLE_PAY)
         return {"status": "added", "message": "Added: " + "; ".join(_fmt(r) for r in new_rows)}

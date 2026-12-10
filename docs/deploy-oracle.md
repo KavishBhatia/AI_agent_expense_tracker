@@ -313,9 +313,10 @@ What changed: `APP_ENV=production` is now set by `docker-compose.yml` itself, so
 
 ## Metrics (optional)
 
-The app serves Prometheus metrics at `GET /metrics`: replies by model (`gemini`, `groq`, `offline`), request time for chat and `/api/expense`, expenses added by source, blocked duplicates and the time of the newest expenses backup.
+The app serves Prometheus metrics at `GET /metrics`: replies by model (`gemini`, `groq`, `offline`), request time for chat and `/api/expense`, expenses added by source, blocked duplicates and the time of the newest expenses backup file.
 
 - It is for a local scraper only. A request that came through Caddy (it carries `X-Forwarded-For`) gets 404, and the Caddyfile also answers 404 for `/metrics`. Check from outside: `curl -i https://<your-domain>/metrics` must say 404.
+- Optional extra lock: set `METRICS_TOKEN` (at least 32 characters, made with `scripts/make_token.py`) in the server's `.env`. The scraper then must send it as a `Bearer` token, otherwise `/metrics` answers 401. Paste it on the server only, never in chat.
 - From the VM, `docker compose exec -T app python -c "import urllib.request as u; print(u.urlopen('http://127.0.0.1:8050/metrics').read().decode())"` shows the numbers.
 - Sending them to Grafana Cloud (free tier) uses a small Grafana Alloy agent on the VM. That setup is not part of this change; any token for it is pasted on the server only, never in chat or the repository.
 

@@ -211,6 +211,7 @@ def handle_chat_response(pending, messages):
             saved_by_agent = [r for r in fetch_expenses()
                               if r["id"] > id_before and r["source"] == "ai_chat"]
             if saved_by_agent:
+                METRICS.chat_reply("gemini")
                 last = max(saved_by_agent, key=lambda r: r["id"])
                 response = (
                     f"⚠️ AI hit an error but your expense was saved: "
