@@ -80,6 +80,18 @@
 - [x] Phone layouts: Add Expense, History (cards, one-row filters, search icon), Dashboard, Budgets sliders, Recurring cards (PR #72), Trip detail cards (PR #73); teal theme; Scan Receipt buttons (PR #74)
 - [ ] Check the recent pages on a real phone after a redeploy (search icon, card buttons, undo toast)
 - [x] CI/CD: `.github/workflows/ci.yml` tests every PR and deploys the tested commit after a merge to `main` over SSH (forced-command deploy key, pinned host key, health check with rollback, `scripts/deploy_server.sh`); one-time setup in the deploy guide
-- [ ] One-time CI/CD setup on the server and in GitHub (deploy key, `production` environment, secrets, `DEPLOY_ENABLED=true`), then check the first automatic deploy
+- [x] One-time CI/CD setup on the server and in GitHub (deploy key, `production` environment, secrets, `DEPLOY_ENABLED=true`, branch protection on `main`); first automatic and manual deploys checked (PRs #78, #79)
 - [ ] Merchant aliases (bank name -> your own name) once Apple Pay names have been seen
-- [ ] Left out on purpose: bank CSV import details ("nan" merchant, merchant-less duplicates, signed amounts); offline parser quirks ("spent on 12.50 pizza"); SQLite WAL and busy timeout; "Recent expenses" ordered by id; a lone "—" line on trip cards without a description
+- [ ] Left out on purpose: bank CSV import details ("nan" merchant, merchant-less duplicates, signed amounts); offline parser quirks ("spent on 12.50 pizza"; an unknown shop without "at", like "9,18 Sanjha Punjab", gets no merchant, so the Shortcut guide says to send "Amount at Merchant"; a careful rule for capitalised leftovers was considered and not built); SQLite WAL and busy timeout; "Recent expenses" ordered by id; a lone "—" line on trip cards without a description
+
+## Monitoring (2026-12)
+- [x] README badges for CI, tests, stack and infrastructure (PR #80)
+- [x] `GET /metrics` (Prometheus format): model that answered, request time, expenses by source, blocked duplicates, newest backup file time; hidden from the public (404 through Caddy and the app), optional `METRICS_TOKEN` (PR #81)
+- [x] Optional Grafana Alloy container sends the metrics to Grafana Cloud: off unless `COMPOSE_PROFILES=metrics`, own variables only, 192 MB cap, config checked with `alloy validate` (PR #82)
+- [x] Grafana dashboard file and the `ExpenseAIScrapeDown` alert rule (down or missing for 10 minutes); import steps in the deploy guide; alert fired and the email arrived in a real test (PRs #83, #84)
+- [x] Counters start at 0 so the first event after a restart counts; Shortcut requests counted by outcome; counting can never change a response (PR #85)
+- [x] Shortcut guide: send "Amount at Merchant", show the server's answer, troubleshooting by dashboard panel (PR #86)
+- [ ] Edit the Shortcut on the phone (`at` between amount and merchant), then the real Apple Pay payment; read the notification and the panel "Apple Pay Shortcut requests by outcome"
+- [ ] Backup alert: needs a success marker written by `scripts/backup_db.py` (the current metric is the newest backup file's time, and a deploy's safety copy also updates it)
+- [ ] Renew the Grafana access token before it expires (Grafana Cloud, Access Policies), then change `GRAFANA_CLOUD_TOKEN` on the server
+- [ ] Consider a shorter alert wait (5 instead of 10 minutes) if 15 minutes to an email is too slow
