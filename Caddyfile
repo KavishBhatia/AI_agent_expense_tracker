@@ -16,5 +16,9 @@
 		# No Content-Security-Policy on purpose: Dash needs inline scripts and styles, a strict one would break the app.
 	}
 
+	# Metrics are for the local scraper only; the app also refuses anything that came through here.
+	@metrics path /metrics /metrics/*
+	respond @metrics 404
+
 	reverse_proxy app:8050
 }

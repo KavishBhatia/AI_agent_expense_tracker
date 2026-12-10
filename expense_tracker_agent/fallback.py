@@ -5,6 +5,7 @@ from dataclasses import replace
 from typing import Optional
 
 from expense_tracker_agent import backup_llm, offline_rules
+from expense_tracker_agent.metrics import METRICS
 from expense_tracker_agent.db import expense_exists, insert_expense, normalize_merchant
 
 log = logging.getLogger(__name__)
@@ -68,6 +69,7 @@ def save_offline(text: str, selected_date: Optional[str] = None) -> tuple[str, b
         return f"{_PREFIX} I could not understand that expense. {note}{_HELP}".replace("\n", " "), False
 
     if parsed.merchant and expense_exists(parsed.date, parsed.merchant, parsed.amount):
+        METRICS.duplicate_blocked()
         merchant = normalize_merchant(parsed.merchant)
         return (
             f"{_PREFIX} Possible duplicate: a {merchant} expense of €{parsed.amount:.2f} "
@@ -86,6 +88,7 @@ def save_offline(text: str, selected_date: Optional[str] = None) -> tuple[str, b
         )
     except ValueError as exc:       # e.g. an amount of 0 or an impossible date in the text
         return f"{_PREFIX} I could not save that expense: {exc}. Nothing was saved.", False
+    METRICS.chat_reply("groq" if source == SOURCE_BACKUP_AI else "offline")
     how = (f"the backup AI ({backup_llm.PROVIDER_NAME})" if source == SOURCE_BACKUP_AI
            else "offline rules (no AI)")
     return (

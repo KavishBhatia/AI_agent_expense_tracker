@@ -9,6 +9,7 @@ from datetime import date as _date_cls, datetime
 from pathlib import Path
 from typing import Optional
 
+from expense_tracker_agent.metrics import METRICS
 from expense_tracker_agent.paths import resolve_db_path
 
 DB_PATH = resolve_db_path("EXPENSE_DB_PATH", "expenses.db")
@@ -228,7 +229,9 @@ def insert_expense(
             "VALUES (?, ?, ?, ?, ?, ?, ?)",
             (amount, merchant, category, description, d, ts, source),
         )
-        return cur.lastrowid
+        new_id = cur.lastrowid
+    METRICS.expense_added(source)
+    return new_id
 
 
 def relabel_source(ids, from_source: str, to_source: str) -> None:
@@ -441,7 +444,10 @@ def insert_recurring_occurrence(
             "VALUES (?, ?, ?, ?, ?, ?, 'recurring', ?)",
             (amount, normalize_merchant(merchant), category, description, date, ts, recurring_id),
         )
-        return cur.rowcount > 0
+        inserted = cur.rowcount > 0
+    if inserted:
+        METRICS.expense_added("recurring")
+    return inserted
 
 
 def fetch_expenses_by_source(sources) -> list[dict]:

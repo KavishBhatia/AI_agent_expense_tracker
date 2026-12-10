@@ -8,6 +8,7 @@ from dash import Input, Output, State, callback, clientside_callback, dcc, html
 
 from expense_tracker_agent import agent_bridge, fallback
 from expense_tracker_agent.db import fetch_expenses
+from expense_tracker_agent.metrics import METRICS
 
 dash.register_page(__name__, path="/add", name="Add Expense")
 
@@ -198,7 +199,9 @@ def handle_chat_response(pending, messages):
     with agent_bridge.exclusive():  # no Shortcut call may save a row between the snapshot and the check
         id_before = max((r["id"] for r in fetch_expenses()), default=0)
         try:
-            response = agent_bridge.chat(agent_text)
+            with METRICS.timed("chat"):
+                response = agent_bridge.chat(agent_text)
+            METRICS.chat_reply("gemini")
         except agent_bridge.AgentStillRunning:
             # The agent may still save this expense: a fallback save now could duplicate it.
             response = ("⏳ The AI is still working on a request. Check Recent expenses before "
@@ -208,6 +211,7 @@ def handle_chat_response(pending, messages):
             saved_by_agent = [r for r in fetch_expenses()
                               if r["id"] > id_before and r["source"] == "ai_chat"]
             if saved_by_agent:
+                METRICS.chat_reply("gemini")
                 last = max(saved_by_agent, key=lambda r: r["id"])
                 response = (
                     f"⚠️ AI hit an error but your expense was saved: "
