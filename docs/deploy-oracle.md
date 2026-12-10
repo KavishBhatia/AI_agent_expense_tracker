@@ -338,6 +338,8 @@ A small Grafana Alloy container scrapes `/metrics` every minute and sends it to 
 4. Start it: `docker compose up -d` (a normal deploy does this too). Check: `docker compose ps` shows `alloy` running, `docker compose logs alloy --tail 20` shows no errors, and after a few minutes the metric `expenseai_chat_replies_total` appears in Grafana under **Explore**.
 5. Switch it off: run `docker compose --profile metrics stop alloy`, then remove `COMPOSE_PROFILES=metrics` from `.env`. Removing the line alone does **not** stop a running Alloy: it keeps sending, with the token still in its environment. The app is not affected either way. If you revoke the token in Grafana, stop Alloy first.
 
+Dashboard: in Grafana choose **Dashboards → New → Import**, upload `docs/grafana/expenseai-dashboard.json`, pick your Prometheus data source (the one ending in `-prom`) and import. It shows whether the scrape is up, the backup age, which model answered, request times and where expenses come from. Importing it again later replaces it (the file has a fixed id).
+
 Renew the token before it expires (Grafana Cloud, Access Policies), then change `GRAFANA_CLOUD_TOKEN` and run `docker compose up -d`.
 
 ## What the `.env` values are
