@@ -1,5 +1,6 @@
 # Alert rules for ExpenseAI, in Prometheus rule format. Import in Grafana Cloud:
-# Alerts & IRM -> Alert rules -> New -> Import to Grafana-managed rules, pick your Prometheus data source.
+# Alerts & IRM -> Alerting -> Alert rules -> More -> Import alert rules, pick your Prometheus data source.
+# Imported rules can arrive paused: Resume the rule, then check that it shows Normal.
 # The email goes to the contact point of the notification policy (see docs/deploy-oracle.md).
 groups:
   - name: expenseai

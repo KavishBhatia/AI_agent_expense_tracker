@@ -126,3 +126,17 @@ def test_guide_explains_the_alert_import_and_the_email_contact_point():
     guide = (ROOT / "docs" / "deploy-oracle.md").read_text()
     assert "docs/grafana/expenseai-alerts.yaml" in guide
     assert "contact point" in guide.lower()
+
+
+def test_guide_uses_the_real_menu_name_and_warns_that_imported_rules_can_be_paused():
+    guide = (ROOT / "docs" / "deploy-oracle.md").read_text()
+    section = guide[guide.index("Alert by email"):]
+    assert "More → Import alert rules" in section
+    assert "Import to Grafana-managed rules" not in guide
+    assert "paused" in section and "Resume" in section and "Normal" in section
+
+
+def test_alerts_file_header_uses_the_same_menu_name():
+    header = (ROOT / "docs" / "grafana" / "expenseai-alerts.yaml").read_text().split("groups:")[0]
+    assert "Import alert rules" in header
+    assert "Import to Grafana-managed rules" not in header
