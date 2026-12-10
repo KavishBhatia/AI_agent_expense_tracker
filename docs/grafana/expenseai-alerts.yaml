@@ -1,0 +1,16 @@
+# Alert rules for ExpenseAI, in Prometheus rule format. Import in Grafana Cloud:
+# Alerts & IRM -> Alert rules -> New -> Import to Grafana-managed rules, pick your Prometheus data source.
+# The email goes to the contact point of the notification policy (see docs/deploy-oracle.md).
+groups:
+  - name: expenseai
+    interval: 1m
+    rules:
+      - alert: ExpenseAIScrapeDown
+        # Down (0), or no data at all because Alloy itself is not running.
+        expr: up{job="expenseai"} == 0 or absent(up{job="expenseai"})
+        for: 10m
+        labels:
+          severity: critical
+        annotations:
+          summary: "ExpenseAI metrics have been missing for 10 minutes"
+          description: "Either the app is down or the Alloy container stopped. Check: docker compose ps, docker compose logs alloy --tail 20, and the live site."

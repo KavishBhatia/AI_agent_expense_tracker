@@ -1,0 +1,128 @@
+"""The Grafana dashboard file: valid JSON, queries only use metrics the app really exposes, no stack details."""
+import json
+import re
+from pathlib import Path
+
+from expense_tracker_agent import metrics
+
+ROOT = Path(__file__).resolve().parent.parent
+PATH = ROOT / "docs" / "grafana" / "expenseai-dashboard.json"
+DASHBOARD = json.loads(PATH.read_text())
+PANELS = [p for p in DASHBOARD["panels"] if p["type"] != "row"]
+
+
+def exposed_metric_names():
+    names = set()
+    for family in metrics.REGISTRY.collect():
+        if family.type == "counter":
+            names |= {family.name + "_total", family.name + "_created"}
+        elif family.type == "histogram":
+            names |= {family.name + s for s in ("_bucket", "_count", "_sum", "_created")}
+        else:
+            names.add(family.name)
+    return names
+
+
+def exprs():
+    return [t["expr"] for p in PANELS for t in p["targets"]]
+
+
+def test_dashboard_has_a_title_and_a_stable_uid_so_reimport_replaces_it():
+    assert DASHBOARD["title"] == "ExpenseAI"
+    assert DASHBOARD["uid"] == "expenseai-overview"
+
+
+def test_every_panel_has_a_title_a_unique_id_and_a_query():
+    assert len({p["id"] for p in PANELS}) == len(PANELS)
+    for p in PANELS:
+        assert p["title"].strip()
+        assert p["targets"]
+
+
+def test_every_metric_in_every_query_is_one_the_app_exposes():
+    allowed = exposed_metric_names() | {"up"}
+    used = {m for e in exprs() for m in re.findall(r"\b(?:expenseai_[a-z_]+|up)\b", e)}
+    assert used, "no metrics found in queries"
+    assert used <= allowed, sorted(used - allowed)
+
+
+def test_the_dashboard_covers_what_we_wanted_to_see():
+    joined = " ".join(exprs())
+    for needle in ("expenseai_chat_replies_total", "expenseai_request_seconds_bucket",
+                   "expenseai_expenses_added_total", "expenseai_duplicate_blocked_total",
+                   "expenseai_newest_backup_file_timestamp", 'up{job="expenseai"}'):
+        assert needle in joined, needle
+
+
+def test_datasource_is_a_variable_so_it_imports_into_any_grafana():
+    assert any(v["name"] == "datasource" and v["type"] == "datasource" and v["query"] == "prometheus"
+               for v in DASHBOARD["templating"]["list"])
+    for p in PANELS:
+        assert p["datasource"]["uid"] == "${datasource}"
+        for t in p["targets"]:
+            assert t["datasource"]["uid"] == "${datasource}"
+
+
+def test_file_has_no_stack_name_user_id_or_token():
+    text = PATH.read_text()
+    for bad in ("grafana.net", "cosmicdahlia", "3844079", "glc_"):
+        assert bad not in text
+
+
+def test_guide_tells_how_to_import_the_dashboard_file():
+    guide = (ROOT / "docs" / "deploy-oracle.md").read_text()
+    assert "docs/grafana/expenseai-dashboard.json" in guide
+
+
+# --- polish: zero instead of "No data", honest tile name ---
+
+def panel_by_title(title):
+    return next(p for p in PANELS if p["title"] == title)
+
+
+def test_count_tiles_show_zero_when_nothing_happened_yet():
+    for title in ("Expenses added", "Duplicates blocked", "Offline replies", "Apple Pay adds"):
+        expr = panel_by_title(title)["targets"][0]["expr"]
+        assert expr.endswith(" or vector(0)"), title
+
+
+def test_backup_tile_says_it_measures_the_file_not_a_finished_backup():
+    assert panel_by_title("Newest backup file age")
+
+
+# --- the alert rules file ---
+
+import yaml  # noqa: E402
+
+ALERTS = yaml.safe_load((ROOT / "docs" / "grafana" / "expenseai-alerts.yaml").read_text())
+RULES = [r for g in ALERTS["groups"] for r in g["rules"]]
+
+
+def rule(name):
+    return next(r for r in RULES if r["alert"] == name)
+
+
+def test_scrape_down_alert_fires_after_ten_minutes_for_down_or_missing_data():
+    r = rule("ExpenseAIScrapeDown")
+    assert r["for"] == "10m"
+    assert 'up{job="expenseai"} == 0' in r["expr"]
+    assert 'absent(up{job="expenseai"})' in r["expr"]      # Alloy itself down: no series at all
+    assert r["annotations"]["summary"].strip()
+
+
+def test_alert_queries_use_only_metrics_the_app_exposes():
+    allowed = exposed_metric_names() | {"up"}
+    used = {m for r in RULES for m in re.findall(r"\b(?:expenseai_[a-z_]+|up)\b", r["expr"])}
+    assert used and used <= allowed
+
+
+def test_alerts_file_has_no_stack_name_user_id_or_token():
+    text = (ROOT / "docs" / "grafana" / "expenseai-alerts.yaml").read_text()
+    for bad in ("grafana.net", "cosmicdahlia", "3844079", "glc_"):
+        assert bad not in text
+
+
+def test_guide_explains_the_alert_import_and_the_email_contact_point():
+    guide = (ROOT / "docs" / "deploy-oracle.md").read_text()
+    assert "docs/grafana/expenseai-alerts.yaml" in guide
+    assert "contact point" in guide.lower()
