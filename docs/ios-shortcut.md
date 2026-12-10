@@ -1,6 +1,6 @@
 # Add expenses from Apple Pay with an iOS Shortcut
 
-After a payment, an iPhone Shortcut sends the amount and the merchant to the app, which saves it like a chat message ("4.80 Edeka"). The Shortcuts steps below come from how the app works; I have not run them on a phone, so menu names may differ a little on your iOS version.
+After a payment, an iPhone Shortcut sends the amount and the merchant to the app, which saves it like a chat message ("4.80 Edeka"). Running the Shortcut by hand works on a phone. The Wallet payment automation is still being tested, so menu names may differ a little on your iOS version.
 
 ## 1. Create the token (once)
 
@@ -48,10 +48,18 @@ In the Shortcuts app: **Automation** tab, **+**, **Transaction** (Wallet), pick 
    - URL: `https://<your-domain>/api/expense`
    - Method: **POST**
    - Headers: `Authorization` = `Bearer <your token>`
-   - Request Body: **JSON**, one text field `text` built from the transaction: the **Amount** and the **Merchant** from the Shortcut Input (for example the text `Amount Merchant`). Currency is read as euros.
-3. Add **Show Notification** with the response (`message`) so you see what was saved.
+   - Request Body: **JSON**, one text field `text`. Build it as **Amount at Merchant**: the **Amount** from the transaction, then the word `at` with a space on each side, then the merchant (the Merchant from the transaction, or what you typed in an **Ask for Text** popup). Currency is read as euros, and `9,18 €` and `9.18` both work.
+3. Add **Show Notification** after it, showing **Contents of URL** (the server's answer). Without this step you see no notification at all, whether it worked or not.
+
+Why `at`: the app finds the shop after the words `at`, `from`, `bei` or `@`. `9,18 at Sanjha Punjab` saves the merchant; `9,18 Sanjha Punjab` is read as a description with no merchant when the AI is down, which also switches off the duplicate check for it.
 
 To add an expense by hand, make a normal Shortcut with **Ask for Input** (text) feeding the same action.
+
+## If nothing happens
+
+- **No notification:** check that the Show Notification step exists and that notifications are allowed for Shortcuts (Settings, Notifications). Tap the automation's play button to see which step stops.
+- **See whether the request arrived:** in Grafana, the dashboard panel **Apple Pay Shortcut requests by outcome** (see the Metrics section of `docs/deploy-oracle.md`) counts every request by result: `added`, `duplicate`, `error` (the text had no readable amount), `unauthorized` (wrong or missing token), `bad_request`, `locked`. If a payment shows nothing there, the request never reached the server, so look at the Shortcut and the phone's connection.
+- **Amount missing from the text:** add a second Show Notification that shows the **Transaction** variable, to see what the payment really gives the Shortcut.
 
 ## Notes
 
