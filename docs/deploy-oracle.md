@@ -340,6 +340,8 @@ A small Grafana Alloy container scrapes `/metrics` every minute and sends it to 
 
 Dashboard: in Grafana choose **Dashboards → New → Import**, upload `docs/grafana/expenseai-dashboard.json`, pick your Prometheus data source (the one ending in `-prom`) and import. It shows whether the scrape is up, the backup age, which model answered, request times and where expenses come from. Importing it again later replaces it (the file has a fixed id).
 
+Alert by email: in Grafana choose **Alerts & IRM → Alert rules → New → Import to Grafana-managed rules**, upload `docs/grafana/expenseai-alerts.yaml` and pick the same Prometheus data source. The rule `ExpenseAIScrapeDown` fires when the metrics are down or missing for 10 minutes, which covers both the app and Alloy stopping. It sends its message to the **contact point** of your notification policy (Alerts & IRM → Contact points). Grafana Cloud's default one emails the account address; check it there and use **Test** to see the email arrive. If the import option is missing, create the rule by hand with the expression and the 10 minute "for" from the file.
+
 Renew the token before it expires (Grafana Cloud, Access Policies), then change `GRAFANA_CLOUD_TOKEN` and run `docker compose up -d`.
 
 ## What the `.env` values are

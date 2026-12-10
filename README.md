@@ -1,7 +1,7 @@
 # ExpenseAI
 
 [![CI](https://img.shields.io/github/actions/workflow/status/KavishBhatia/AI_agent_expense_tracker/ci.yml?branch=main&style=flat-square&label=CI)](https://github.com/KavishBhatia/AI_agent_expense_tracker/actions/workflows/ci.yml)
-![Tests](https://img.shields.io/badge/tests-1443%20passed-brightgreen?style=flat-square)
+![Tests](https://img.shields.io/badge/tests-1449%20passed-brightgreen?style=flat-square)
 <!-- The tests badge is a fixed number. Update it by hand when the count changes. -->
 
 ![Python](https://img.shields.io/badge/python-3.11%2B-3776AB?style=flat-square&logo=python&logoColor=white)

@@ -108,7 +108,7 @@
     {
       "id": 2,
       "type": "stat",
-      "title": "Newest backup age",
+      "title": "Newest backup file age",
       "description": "Time since the newest expenses backup file was written. A file is not proof the backup finished. Red above 36 hours (or when no backup exists).",
       "datasource": {
         "type": "prometheus",
@@ -187,7 +187,7 @@
             "type": "prometheus",
             "uid": "${datasource}"
           },
-          "expr": "sum(increase(expenseai_expenses_added_total[$__range]))",
+          "expr": "sum(increase(expenseai_expenses_added_total[$__range])) or vector(0)",
           "instant": true
         }
       ],
@@ -244,7 +244,7 @@
             "type": "prometheus",
             "uid": "${datasource}"
           },
-          "expr": "sum(increase(expenseai_duplicate_blocked_total[$__range]))",
+          "expr": "sum(increase(expenseai_duplicate_blocked_total[$__range])) or vector(0)",
           "instant": true
         }
       ],
@@ -301,7 +301,7 @@
             "type": "prometheus",
             "uid": "${datasource}"
           },
-          "expr": "sum(increase(expenseai_chat_replies_total{provider=\"offline\"}[$__range]))",
+          "expr": "sum(increase(expenseai_chat_replies_total{provider=\"offline\"}[$__range])) or vector(0)",
           "instant": true
         }
       ],
@@ -362,7 +362,7 @@
             "type": "prometheus",
             "uid": "${datasource}"
           },
-          "expr": "sum(increase(expenseai_expenses_added_total{source=\"apple_pay\"}[$__range]))",
+          "expr": "sum(increase(expenseai_expenses_added_total{source=\"apple_pay\"}[$__range])) or vector(0)",
           "instant": true
         }
       ],
