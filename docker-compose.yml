@@ -53,5 +53,34 @@ services:
         max-file: "3"
     restart: unless-stopped
 
+  # Optional: sends /metrics to Grafana Cloud. Off unless COMPOSE_PROFILES=metrics is set in .env,
+  # so a missing or wrong Grafana value can never stop the app. It gets only its own variables
+  # (not the whole .env) and is capped at 192 MB because the server has 1 GB of RAM.
+  alloy:
+    image: grafana/alloy:v1.22.1
+    profiles: ["metrics"]
+    command:
+      - run
+      - --disable-reporting
+      - --storage.path=/var/lib/alloy/data
+      - /etc/alloy/config.alloy
+    environment:
+      GOMEMLIMIT: 150MiB
+      GRAFANA_CLOUD_URL: ${GRAFANA_CLOUD_URL:-}
+      GRAFANA_CLOUD_USER: ${GRAFANA_CLOUD_USER:-}
+      GRAFANA_CLOUD_TOKEN: ${GRAFANA_CLOUD_TOKEN:-}
+      METRICS_TOKEN: ${METRICS_TOKEN:-}
+    mem_limit: 192m
+    volumes:
+      - ./alloy/config.alloy:/etc/alloy/config.alloy:ro
+      - alloy_data:/var/lib/alloy/data
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"
+    restart: unless-stopped
+
 volumes:
   caddy_data:
+  alloy_data:

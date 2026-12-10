@@ -318,7 +318,27 @@ The app serves Prometheus metrics at `GET /metrics`: replies by model (`gemini`,
 - It is for a local scraper only. A request that came through Caddy (it carries `X-Forwarded-For`) gets 404, and the Caddyfile also answers 404 for `/metrics`. Check from outside: `curl -i https://<your-domain>/metrics` must say 404.
 - Optional extra lock: set `METRICS_TOKEN` (at least 32 characters, made with `scripts/make_token.py`) in the server's `.env`. The scraper then must send it as a `Bearer` token, otherwise `/metrics` answers 401. Paste it on the server only, never in chat.
 - From the VM, `docker compose exec -T app python -c "import urllib.request as u; print(u.urlopen('http://127.0.0.1:8050/metrics').read().decode())"` shows the numbers.
-- Sending them to Grafana Cloud (free tier) uses a small Grafana Alloy agent on the VM. That setup is not part of this change; any token for it is pasted on the server only, never in chat or the repository.
+
+### Send the metrics to Grafana Cloud (optional)
+
+A small Grafana Alloy container scrapes `/metrics` every minute and sends it to Grafana Cloud (free tier: 10,000 series; the app uses a few dozen). It is off unless you switch it on, it gets only its own variables, and it is capped at 192 MB of memory because the server has 1 GB.
+
+1. Create a free Grafana Cloud account. In **Connections**, choose **Hosted Prometheus metrics**, then **Via Grafana Alloy**.
+2. Create an access token (scope `set:alloy-data-write`, expiry 1 year). It is shown once. Note the **URL** (ends in `/api/prom/push`) and the **username** (a number).
+3. On the **server**, add these lines to `.env` with the server's editor. Never paste the token into chat, a screenshot or the repository:
+
+   ```
+   COMPOSE_PROFILES=metrics
+   GRAFANA_CLOUD_URL=https://<your-stack>.grafana.net/api/prom/push
+   GRAFANA_CLOUD_USER=<numeric user id>
+   GRAFANA_CLOUD_TOKEN=<the access token>
+   ```
+
+   Optional extra lock: `METRICS_TOKEN` (at least 32 characters, from `scripts/make_token.py`, no spaces or quotes around it). The app then answers 401 on `/metrics` without it, and Alloy sends it for you.
+4. Start it: `docker compose up -d` (a normal deploy does this too). Check: `docker compose ps` shows `alloy` running, `docker compose logs alloy --tail 20` shows no errors, and after a few minutes the metric `expenseai_chat_replies_total` appears in Grafana under **Explore**.
+5. Switch it off: run `docker compose --profile metrics stop alloy`, then remove `COMPOSE_PROFILES=metrics` from `.env`. Removing the line alone does **not** stop a running Alloy: it keeps sending, with the token still in its environment. The app is not affected either way. If you revoke the token in Grafana, stop Alloy first.
+
+Renew the token before it expires (Grafana Cloud, Access Policies), then change `GRAFANA_CLOUD_TOKEN` and run `docker compose up -d`.
 
 ## What the `.env` values are
 

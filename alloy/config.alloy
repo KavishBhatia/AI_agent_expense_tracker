@@ -1,0 +1,27 @@
+// Grafana Alloy: scrapes the app's /metrics every minute and sends it to Grafana Cloud.
+// Every secret and address comes from environment variables set in the server's .env
+// (see docker-compose.yml and docs/deploy-oracle.md). Nothing secret belongs in this file.
+
+prometheus.scrape "expenseai" {
+	targets         = [{"__address__" = "app:8050"}]
+	job_name        = "expenseai"
+	metrics_path    = "/metrics"
+	scrape_interval = "60s"
+	scrape_timeout  = "10s"
+
+	// Empty when METRICS_TOKEN is not set; the app then needs no token (see metrics.py).
+	bearer_token = sys.env("METRICS_TOKEN")
+
+	forward_to = [prometheus.remote_write.grafana_cloud.receiver]
+}
+
+prometheus.remote_write "grafana_cloud" {
+	endpoint {
+		url = sys.env("GRAFANA_CLOUD_URL")
+
+		basic_auth {
+			username = sys.env("GRAFANA_CLOUD_USER")
+			password = sys.env("GRAFANA_CLOUD_TOKEN")
+		}
+	}
+}
