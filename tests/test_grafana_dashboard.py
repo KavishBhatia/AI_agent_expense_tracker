@@ -140,3 +140,34 @@ def test_alerts_file_header_uses_the_same_menu_name():
     header = (ROOT / "docs" / "grafana" / "expenseai-alerts.yaml").read_text().split("groups:")[0]
     assert "Import alert rules" in header
     assert "Import to Grafana-managed rules" not in header
+
+
+# --- charts: fixed windows, Apple Pay from the Shortcut request counter ---
+
+def test_apple_pay_tile_counts_shortcut_requests_that_were_added():
+    expr = panel_by_title("Apple Pay adds")["targets"][0]["expr"]
+    assert 'expenseai_shortcut_requests_total{status="added"}' in expr
+
+
+def test_a_panel_shows_shortcut_requests_by_outcome_including_failures():
+    p = panel_by_title("Apple Pay Shortcut requests by outcome")
+    expr = p["targets"][0]["expr"]
+    assert "sum by (status)" in expr and "expenseai_shortcut_requests_total" in expr
+    assert "status" in p["targets"][0]["legendFormat"]
+
+
+def test_bar_charts_use_fixed_windows_and_say_they_are_approximate():
+    for title in ("Expenses added by source", "Requests by route",
+                  "Apple Pay Shortcut requests by outcome"):
+        p = panel_by_title(title)
+        expr = p["targets"][0]["expr"]
+        assert "[$__interval]" in expr and "$__rate_interval" not in expr, title
+        assert expr.startswith("round("), title
+        assert p["interval"] == "5m", title
+        assert "approximate" in p["description"].lower(), title
+
+
+def test_apple_pay_tile_and_outcome_panel_explain_their_limits():
+    assert "since" in panel_by_title("Apple Pay adds")["description"].lower()
+    outcome = panel_by_title("Apple Pay Shortcut requests by outcome")["description"].lower()
+    assert "scanner" in outcome

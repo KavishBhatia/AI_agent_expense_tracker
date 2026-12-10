@@ -4,6 +4,7 @@ Labels only take values from fixed lists below, so user input can never create n
 or leak into the output. The app runs one gunicorn worker, so a plain registry is enough.
 """
 import hmac
+import logging
 import os
 import time
 from contextlib import contextmanager
@@ -15,10 +16,21 @@ from prometheus_client import (CONTENT_TYPE_LATEST, CollectorRegistry, Counter, 
                                generate_latest)
 from prometheus_client.core import GaugeMetricFamily
 
+log = logging.getLogger(__name__)
+
+
+def _safely(action) -> None:
+    try:
+        action()
+    except Exception:       # a counter problem must never break a request
+        log.exception("metrics: could not record a value")
+
+
 PROVIDERS = ("gemini", "groq", "offline")
 ROUTES = ("chat", "api_expense")
 SOURCES = ("manual", "ai_chat", "chat_offline", "chat_backup_ai", "chat_reviewed", "apple_pay",
            "csv_import", "receipt_scan", "recurring")
+SHORTCUT_STATUSES = ("added", "duplicate", "error", "unauthorized", "bad_request", "locked")
 MIN_TOKEN_LENGTH = 32
 BACKUP_GLOB = "expenses_*.db"
 
@@ -53,28 +65,55 @@ class Metrics:
                               ["source"], registry=registry)
         self._duplicates = Counter("expenseai_duplicate_blocked", "Possible duplicates that were not saved",
                                    registry=registry)
+        self._shortcut = Counter("expenseai_shortcut_requests", "Apple Pay Shortcut requests, by outcome",
+                                 ["status"], registry=registry)
         registry.register(_BackupCollector(backup_dir))
+        self._start_at_zero()
+
+    def _start_at_zero(self) -> None:
+        """Create every label combination now. A counter that first appears at 1 has no earlier
+        sample, so Prometheus' increase() would miss that first event after each restart."""
+        for provider in PROVIDERS:
+            self._replies.labels(provider)
+        for route in ROUTES:
+            self._seconds.labels(route)
+        for source in SOURCES + ("other",):
+            self._added.labels(source)
+        for status in SHORTCUT_STATUSES:
+            self._shortcut.labels(status)
+
+    # Counting must never change what a user or the iPhone Shortcut gets back: none of these
+    # methods raises. An unknown label value is not counted as itself (so labels stay bounded).
 
     def chat_reply(self, provider: str) -> None:
         if provider not in PROVIDERS:
-            raise ValueError(f"unknown provider: {provider!r}")
-        self._replies.labels(provider).inc()
+            log.warning("metrics: unknown provider ignored")
+            return
+        _safely(lambda: self._replies.labels(provider).inc())
 
     @contextmanager
     def timed(self, route: str):
         if route not in ROUTES:
-            raise ValueError(f"unknown route: {route!r}")
+            log.warning("metrics: unknown route not timed")
+            yield
+            return
         start = time.perf_counter()
         try:
             yield
         finally:
-            self._seconds.labels(route).observe(time.perf_counter() - start)
+            _safely(lambda: self._seconds.labels(route).observe(time.perf_counter() - start))
 
     def expense_added(self, source: str) -> None:
-        self._added.labels(source if source in SOURCES else "other").inc()
+        _safely(lambda: self._added.labels(source if source in SOURCES else "other").inc())
+
+    def shortcut_request(self, status: str) -> None:
+        if status not in SHORTCUT_STATUSES:
+            log.warning("metrics: unknown shortcut status counted as error")
+            status = "error"
+        _safely(lambda: self._shortcut.labels(status).inc())
 
     def duplicate_blocked(self) -> None:
-        self._duplicates.inc()
+        _safely(self._duplicates.inc)
 
 
 def _default_backup_dir():

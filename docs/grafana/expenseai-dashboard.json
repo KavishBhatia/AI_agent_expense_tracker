@@ -344,7 +344,7 @@
       "id": 6,
       "type": "stat",
       "title": "Apple Pay adds",
-      "description": "Expenses added by the iPhone Shortcut in the selected time range.",
+      "description": "Apple Pay Shortcut requests that saved an expense in the selected time range. Counted since the metrics update (earlier Apple Pay expenses are not included, so the by-source chart may show more over long ranges).",
       "datasource": {
         "type": "prometheus",
         "uid": "${datasource}"
@@ -362,7 +362,7 @@
             "type": "prometheus",
             "uid": "${datasource}"
           },
-          "expr": "sum(increase(expenseai_expenses_added_total{source=\"apple_pay\"}[$__range])) or vector(0)",
+          "expr": "sum(increase(expenseai_shortcut_requests_total{status=\"added\"}[$__range])) or vector(0)",
           "instant": true
         }
       ],
@@ -453,7 +453,7 @@
       "id": 8,
       "type": "timeseries",
       "title": "Expenses added by source",
-      "description": "How expenses arrive: chat, Apple Pay, CSV import, receipt scan, recurring, manual.",
+      "description": "How expenses arrive: chat, Apple Pay, CSV import, receipt scan, recurring, manual. Bars use fixed 5-minute windows and are approximate; the tiles above are the exact totals.",
       "datasource": {
         "type": "prometheus",
         "uid": "${datasource}"
@@ -471,7 +471,7 @@
             "type": "prometheus",
             "uid": "${datasource}"
           },
-          "expr": "sum by (source) (increase(expenseai_expenses_added_total[$__rate_interval]))",
+          "expr": "round(sum by (source) (increase(expenseai_expenses_added_total[$__interval])))",
           "legendFormat": "{{source}}"
         }
       ],
@@ -499,7 +499,8 @@
           }
         },
         "overrides": []
-      }
+      },
+      "interval": "5m"
     },
     {
       "id": 9,
@@ -551,7 +552,7 @@
       "id": 10,
       "type": "timeseries",
       "title": "Requests by route",
-      "description": "Number of timed requests for the chat page and /api/expense.",
+      "description": "Number of timed requests for the chat page and /api/expense. Bars use fixed 5-minute windows and are approximate; the tiles above are the exact totals.",
       "datasource": {
         "type": "prometheus",
         "uid": "${datasource}"
@@ -569,7 +570,7 @@
             "type": "prometheus",
             "uid": "${datasource}"
           },
-          "expr": "sum by (route) (increase(expenseai_request_seconds_count[$__rate_interval]))",
+          "expr": "round(sum by (route) (increase(expenseai_request_seconds_count[$__interval])))",
           "legendFormat": "{{route}}"
         }
       ],
@@ -589,6 +590,61 @@
           "custom": {
             "drawStyle": "bars",
             "fillOpacity": 60
+          }
+        },
+        "overrides": []
+      },
+      "interval": "5m"
+    },
+    {
+      "id": 11,
+      "type": "timeseries",
+      "title": "Apple Pay Shortcut requests by outcome",
+      "description": "What the Shortcut's requests ended as: added, duplicate, error (could not read the text), unauthorized (wrong or missing token; internet scanners probing the address also land here), bad_request (malformed), locked (too many wrong tokens). If a payment shows nothing here, the request never reached the server. Bars are approximate (fixed 5-minute windows).",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${datasource}"
+      },
+      "gridPos": {
+        "x": 0,
+        "y": 20,
+        "w": 24,
+        "h": 7
+      },
+      "interval": "5m",
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${datasource}"
+          },
+          "expr": "round(sum by (status) (increase(expenseai_shortcut_requests_total[$__interval])))",
+          "legendFormat": "{{status}}"
+        }
+      ],
+      "options": {
+        "legend": {
+          "displayMode": "table",
+          "placement": "right",
+          "calcs": [
+            "sum"
+          ]
+        },
+        "tooltip": {
+          "mode": "multi"
+        }
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "decimals": 0,
+          "custom": {
+            "drawStyle": "bars",
+            "fillOpacity": 60,
+            "stacking": {
+              "mode": "normal"
+            }
           }
         },
         "overrides": []
