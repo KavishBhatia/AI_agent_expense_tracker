@@ -1,7 +1,7 @@
 # ExpenseAI
 
 [![CI](https://img.shields.io/github/actions/workflow/status/KavishBhatia/AI_agent_expense_tracker/ci.yml?branch=main&style=flat-square&label=CI)](https://github.com/KavishBhatia/AI_agent_expense_tracker/actions/workflows/ci.yml)
-![Tests](https://img.shields.io/badge/tests-1420%20passed-brightgreen?style=flat-square)
+![Tests](https://img.shields.io/badge/tests-1436%20passed-brightgreen?style=flat-square)
 <!-- The tests badge is a fixed number. Update it by hand when the count changes. -->
 
 ![Python](https://img.shields.io/badge/python-3.11%2B-3776AB?style=flat-square&logo=python&logoColor=white)
@@ -105,7 +105,7 @@ All settings are environment variables (in `.env` or the shell). Only `GOOGLE_AP
 
 `GET /healthz` returns `{"status": "ok"}` for uptime checks.
 
-`GET /metrics` serves Prometheus metrics (which model answered, request times, expenses added by source, last backup time). It answers only a local scraper: through the proxy it returns 404, and Caddy blocks it as well.
+`GET /metrics` serves Prometheus metrics (which model answered, request times, expenses added by source, last backup time). It answers only a local scraper: through the proxy it returns 404, and Caddy blocks it as well. An optional Grafana Alloy container can send these metrics to Grafana Cloud (see `docs/deploy-oracle.md`, "Metrics").
 
 ## Login
 

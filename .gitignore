@@ -228,3 +228,6 @@ trips.db
 
 # Server data volume (docker-compose)
 data/
+
+# Downloads from the Grafana Cloud token page: may contain a token, never commit
+.grafana_token*
