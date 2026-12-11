@@ -1,7 +1,7 @@
 # ExpenseAI
 
 [![CI](https://img.shields.io/github/actions/workflow/status/KavishBhatia/expenseai/ci.yml?branch=main&style=flat-square&label=CI)](https://github.com/KavishBhatia/expenseai/actions/workflows/ci.yml)
-![Tests](https://img.shields.io/badge/tests-1487%20passed-brightgreen?style=flat-square)
+![Tests](https://img.shields.io/badge/tests-1493%20passed-brightgreen?style=flat-square)
 <!-- The tests badge is a fixed number. Update it by hand when the count changes. -->
 
 ![Python](https://img.shields.io/badge/python-3.11%2B-3776AB?style=flat-square&logo=python&logoColor=white)
@@ -13,6 +13,8 @@
 ![SQLite](https://img.shields.io/badge/SQLite-003B57?style=flat-square&logo=sqlite&logoColor=white)
 ![Docker](https://img.shields.io/badge/Docker-2496ED?style=flat-square&logo=docker&logoColor=white)
 ![Caddy](https://img.shields.io/badge/Caddy-HTTPS-1F88C0?style=flat-square&logo=caddy&logoColor=white)
+![Prometheus](https://img.shields.io/badge/Prometheus-metrics-E6522C?style=flat-square&logo=prometheus&logoColor=white)
+![Grafana](https://img.shields.io/badge/Grafana-dashboard-F46800?style=flat-square&logo=grafana&logoColor=white)
 
 A personal expense tracker you talk to. Type `€9.49 at Edeka` and it logs the date, merchant and category. It also imports CSV history, scans receipts, tracks trips, budgets and recurring costs, and shows it all in a dashboard that works on a phone.
 
@@ -41,7 +43,7 @@ It runs on your laptop, or on a small server behind a login so you can add expen
 | **Budgets** | A monthly limit per category, with progress bars and alerts on the Dashboard. |
 | **Recurring** | Rent, subscriptions and insurance are added automatically every week, month or year, with catch-up after downtime. Shows the normalised monthly cost next to real spending. Pause, resume, edit or end any time. |
 | **Backup** | Nightly backup of both databases, locally and to Google Drive. |
-| **Apple Pay Shortcut** | An iOS Shortcut adds an expense right after a payment: `POST /api/expense` with its own token. See [docs/ios-shortcut.md](docs/ios-shortcut.md). Amounts arrive as spending; refunds are added or deleted by hand. |
+| **Apple Pay Shortcut** | An iOS Shortcut adds an expense right after a payment: `POST /api/expense` with its own token. A small popup asks for the shop name, and the text sent is `Amount at Merchant`. Used with real payments. See [docs/ios-shortcut.md](docs/ios-shortcut.md). Amounts arrive as spending; refunds are added or deleted by hand. |
 | **Phone layout** | Every page works on a phone: tables become cards, buttons stay reachable, the chat box fits the screen. |
 | **Safety nets** | Nothing invalid is saved (amount above 0 and rounded to cents, `YYYY-MM-DD` date, known category). The duplicate check ignores deleted rows. A double click on Save never creates two rows. |
 | **Login** | Optional username and password for every page and callback, with lockout after repeated failures. Required when running online. |
@@ -102,10 +104,12 @@ All settings are environment variables (in `.env` or the shell). Only `GOOGLE_AP
 | `EXPENSE_DB_PATH`, `TRIPS_DB_PATH` | Keep the databases somewhere else; the backup script honours them too |
 | `APP_ENV`, `APP_USERNAME`, `APP_PASSWORD_HASH`, `SECRET_KEY` | Login, see below |
 | `API_TOKEN` | Optional token for the Apple Pay Shortcut endpoint |
+| `METRICS_TOKEN` | Optional (32+ characters): the scraper must then send it as a Bearer token to read `/metrics` |
+| `COMPOSE_PROFILES`, `GRAFANA_CLOUD_URL`, `GRAFANA_CLOUD_USER`, `GRAFANA_CLOUD_TOKEN` | Optional: `COMPOSE_PROFILES=metrics` starts the Grafana Alloy container, which sends the metrics to Grafana Cloud with these three values (see `docs/deploy-oracle.md`) |
 
 `GET /healthz` returns `{"status": "ok"}` for uptime checks.
 
-`GET /metrics` serves Prometheus metrics (which model answered, request times, expenses added by source, last backup time). It answers only a local scraper: through the proxy it returns 404, and Caddy blocks it as well. An optional Grafana Alloy container can send these metrics to Grafana Cloud (see `docs/deploy-oracle.md`, "Metrics").
+`GET /metrics` serves Prometheus metrics (which model answered, request times, expenses added by source, Apple Pay Shortcut requests by outcome, newest backup file time). It answers only a local scraper: through the proxy it returns 404, and Caddy blocks it as well. An optional Grafana Alloy container can send these metrics to Grafana Cloud, where `docs/grafana/` has a ready dashboard and an email alert for "app stopped reporting" (see `docs/deploy-oracle.md`, "Metrics").
 
 ## Login
 
@@ -143,16 +147,19 @@ expenseai/
 │   ├── db.py  trip_db.py  recurring.py  paths.py   # SQLite layers, schedule, locations
 │   ├── csv_io.py  dates.py         # CSV decoding, amount and date parsing, safe export
 │   ├── auth.py  shortcut.py        # Login, and the Apple Pay endpoint
+│   ├── metrics.py                  # /metrics (Prometheus): model, speed, sources, backup age
 │   ├── double_submit.py  config.py
 ├── assets/custom.css           # Teal theme and the phone layouts
 ├── scripts/                    # backup_db.py, deploy_server.sh, hash_password.py, make_token.py, laptop backup schedule
 ├── docs/                       # Guides (deploy, security, phone, Shortcut)
 │   ├── archive/                # Early design docs and plans
+│   ├── grafana/                # Dashboard and alert rule to import into Grafana
 │   ├── images/                 # Screenshots shown in this README
 │   └── linkedin/               # LinkedIn drafts and images (local only, not in git)
 ├── specs/                      # Plan, spec, data model, tool contracts, research, tasks
-├── tests/                      # ~1,360 tests
+├── tests/                      # ~1,490 tests
 ├── Dockerfile  docker-compose.yml  Caddyfile
+├── alloy/config.alloy          # Optional Grafana Alloy agent that sends /metrics to Grafana Cloud
 ├── .github/workflows/ci.yml    # tests on every PR, deploy after a merge to main
 ├── pyproject.toml  uv.lock  .env.example
 ```
@@ -165,4 +172,4 @@ The suite uses temporary databases, so it never touches your real `expenses.db` 
 uv run pytest tests/ -v
 ```
 
-About 1,360 tests cover the database layers, agent tools, fallback chain, CSV import and export, login, the Shortcut endpoint, deploy settings and the phone layouts (CSS rules are parsed and the search toggle runs under Node when it is installed). Changes go in as small pull requests, tests first.
+About 1,490 tests cover the database layers, agent tools, fallback chain, CSV import and export, login, the Shortcut endpoint, metrics and the Grafana files, deploy settings and the phone layouts (CSS rules are parsed and the search toggle runs under Node when it is installed). Changes go in as small pull requests, tests first.
