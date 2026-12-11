@@ -67,6 +67,7 @@ class Metrics:
                                    registry=registry)
         self._shortcut = Counter("expenseai_shortcut_requests", "Apple Pay Shortcut requests, by outcome",
                                  ["status"], registry=registry)
+        self._ai_chat_as: Optional[str] = None
         registry.register(_BackupCollector(backup_dir))
         self._start_at_zero()
 
@@ -104,7 +105,22 @@ class Metrics:
             _safely(lambda: self._seconds.labels(route).observe(time.perf_counter() - start))
 
     def expense_added(self, source: str) -> None:
+        if source == "ai_chat" and self._ai_chat_as:
+            source = self._ai_chat_as
         _safely(lambda: self._added.labels(source if source in SOURCES else "other").inc())
+
+    @contextmanager
+    def count_ai_chat_as(self, source: str):
+        """Count rows the agent saves as `ai_chat` under `source` while inside the block.
+
+        The Apple Pay Shortcut lets the agent save rows and relabels them afterwards, and a
+        counter cannot be moved later. Only for code that runs alone with the agent.
+        """
+        self._ai_chat_as = source
+        try:
+            yield
+        finally:
+            self._ai_chat_as = None
 
     def shortcut_request(self, status: str) -> None:
         if status not in SHORTCUT_STATUSES:

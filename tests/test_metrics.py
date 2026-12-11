@@ -202,6 +202,49 @@ def test_shortcut_counts_gemini_when_it_saved_a_row_and_then_failed():
     assert _count("expenseai_chat_replies_total", {"provider": "gemini"}) == before + 1
 
 
+def test_shortcut_rows_are_counted_as_apple_pay_not_ai_chat():
+    from expense_tracker_agent import shortcut, tools
+    apple = _count("expenseai_expenses_added_total", {"source": "apple_pay"})
+    chat = _count("expenseai_expenses_added_total", {"source": "ai_chat"})
+
+    def saves(message):
+        tools.add_expense(4.4, "x", "Groceries", "Applecount Shop", "2026-01-07")
+        return "ok"
+
+    with patch("expense_tracker_agent.shortcut.agent_bridge.chat_once", side_effect=saves):
+        result = shortcut.add_from_text("4,40 Applecount Shop")
+    assert result["status"] == "added"
+    assert _count("expenseai_expenses_added_total", {"source": "apple_pay"}) == apple + 1
+    assert _count("expenseai_expenses_added_total", {"source": "ai_chat"}) == chat
+
+
+def test_a_normal_chat_row_after_a_shortcut_request_is_still_ai_chat():
+    from expense_tracker_agent import shortcut, tools
+    with patch("expense_tracker_agent.shortcut.agent_bridge.chat_once", return_value="nothing saved"):
+        shortcut.add_from_text("no amount here")
+    chat = _count("expenseai_expenses_added_total", {"source": "ai_chat"})
+    tools.add_expense(5.5, "y", "Groceries", "Chatcount Shop", "2026-01-08")
+    assert _count("expenseai_expenses_added_total", {"source": "ai_chat"}) == chat + 1
+
+
+def test_the_apple_pay_label_is_switched_off_again_when_the_agent_raises():
+    from expense_tracker_agent import shortcut, tools
+    with patch("expense_tracker_agent.shortcut.agent_bridge.chat_once", side_effect=KeyError("boom")):
+        shortcut.add_from_text("6,60 Raise Shop")
+    chat = _count("expenseai_expenses_added_total", {"source": "ai_chat"})
+    tools.add_expense(6.6, "z", "Groceries", "Raisecount Shop", "2026-01-09")
+    assert _count("expenseai_expenses_added_total", {"source": "ai_chat"}) == chat + 1
+
+
+def test_manual_rows_during_the_label_switch_stay_manual(m, reg):
+    with m.count_ai_chat_as("apple_pay"):
+        m.expense_added("manual")
+        m.expense_added("ai_chat")
+    assert value(reg, "expenseai_expenses_added_total", {"source": "manual"}) == 1
+    assert value(reg, "expenseai_expenses_added_total", {"source": "apple_pay"}) == 1
+    assert value(reg, "expenseai_expenses_added_total", {"source": "ai_chat"}) == 0
+
+
 # --- optional METRICS_TOKEN ---
 
 TOKEN = "m" * 40
