@@ -1,7 +1,7 @@
 # ExpenseAI
 
-[![CI](https://img.shields.io/github/actions/workflow/status/KavishBhatia/AI_agent_expense_tracker/ci.yml?branch=main&style=flat-square&label=CI)](https://github.com/KavishBhatia/AI_agent_expense_tracker/actions/workflows/ci.yml)
-![Tests](https://img.shields.io/badge/tests-1480%20passed-brightgreen?style=flat-square)
+[![CI](https://img.shields.io/github/actions/workflow/status/KavishBhatia/expenseai/ci.yml?branch=main&style=flat-square&label=CI)](https://github.com/KavishBhatia/expenseai/actions/workflows/ci.yml)
+![Tests](https://img.shields.io/badge/tests-1487%20passed-brightgreen?style=flat-square)
 <!-- The tests badge is a fixed number. Update it by hand when the count changes. -->
 
 ![Python](https://img.shields.io/badge/python-3.11%2B-3776AB?style=flat-square&logo=python&logoColor=white)
@@ -19,9 +19,9 @@ A personal expense tracker you talk to. Type `€9.49 at Edeka` and it logs the 
 It runs on your laptop, or on a small server behind a login so you can add expenses from anywhere. When the AI is down, it keeps working: Gemini, then Groq, then built-in offline rules.
 
 <p>
-  <img src="docs/linkedin/images/post1-dashboard-desktop.png" alt="Dashboard on desktop" width="52%">
-  <img src="docs/linkedin/images/post3-dashboard-phone.png" alt="Dashboard on a phone" width="20%">
-  <img src="docs/linkedin/images/post2-recheck-banner-history-phone.png" alt="History on a phone" width="20%">
+  <img src="docs/images/dashboard-desktop.png" alt="Dashboard on desktop" width="52%">
+  <img src="docs/images/dashboard-phone.png" alt="Dashboard on a phone" width="20%">
+  <img src="docs/images/history-phone.png" alt="History on a phone" width="20%">
 </p>
 
 *Screenshots use demo data.*
@@ -75,8 +75,8 @@ Expenses saved this way are flagged (`source` = `chat_backup_ai` / `chat_offline
 ## Quick start
 
 ```bash
-git clone https://github.com/kavishbhatia/AI_agent_expense_tracker.git
-cd AI_agent_expense_tracker
+git clone https://github.com/KavishBhatia/expenseai.git
+cd expenseai
 
 curl -LsSf https://astral.sh/uv/install.sh | sh   # if uv is not installed
 uv sync --dev                                      # creates .venv
@@ -129,7 +129,7 @@ Once the app runs online, add expenses there only; a second copy on the laptop w
 ## Project structure
 
 ```
-AI_agent_expense_tracker/
+expenseai/
 ├── app.py                      # Dash entry point (login, /healthz, undo toast)
 ├── pages/                      # One module per page
 │   ├── dashboard.py  add_expense.py  history.py  import_csv.py  scan_receipt.py
@@ -148,7 +148,8 @@ AI_agent_expense_tracker/
 ├── scripts/                    # backup_db.py, deploy_server.sh, hash_password.py, make_token.py, laptop backup schedule
 ├── docs/                       # Guides (deploy, security, phone, Shortcut)
 │   ├── archive/                # Early design docs and plans
-│   └── linkedin/               # LinkedIn series about the project, with its images
+│   ├── images/                 # Screenshots shown in this README
+│   └── linkedin/               # LinkedIn drafts and images (local only, not in git)
 ├── specs/                      # Plan, spec, data model, tool contracts, research, tasks
 ├── tests/                      # ~1,360 tests
 ├── Dockerfile  docker-compose.yml  Caddyfile
