@@ -59,7 +59,8 @@ def _add_from_text_exclusive(text: str, date: Optional[str]) -> dict:
     prompt = f"On {date}: {text}" if date else text
     reply = ""
     try:
-        reply = agent_bridge.chat_once(prompt)
+        with METRICS.count_ai_chat_as(SOURCE_APPLE_PAY):    # these rows are relabelled below
+            reply = agent_bridge.chat_once(prompt)
     except agent_bridge.AgentStillRunning:
         return {"status": "error",
                 "message": "Gemini is taking too long; check the app before adding it again."}
