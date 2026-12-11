@@ -36,6 +36,16 @@ def test_guide_points_to_the_dashboard_panel_for_requests_that_never_arrive():
     assert "Apple Pay Shortcut requests by outcome" in DOC
 
 
-def test_guide_is_honest_about_what_was_tested_on_a_phone():
-    assert "not run them on a phone" not in DOC
-    assert "automation" in DOC.lower() and "still being tested" in DOC.lower()
+def test_guide_says_the_wallet_automation_was_tested_with_real_payments():
+    assert "still being tested" not in DOC
+    assert "real Apple Pay payments" in DOC
+    assert "Ask for Text" in DOC
+
+
+def test_guide_explains_what_the_transaction_variable_gives():
+    assert "Transaction" in DOC and "merchant name" in DOC
+    assert "Get Dictionary Value" in DOC
+
+
+def test_guide_suggests_a_notification_with_the_exact_text_sent():
+    assert "Amount** + **Provided Input" in DOC
