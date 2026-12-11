@@ -231,3 +231,6 @@ data/
 
 # Downloads from the Grafana Cloud token page: may contain a token, never commit
 .grafana_token*
+
+# LinkedIn drafts and images stay on the author's disk
+docs/linkedin/

@@ -66,7 +66,8 @@ docs/security-and-operations.md   # protection, limits, routine upkeep
 docs/phone-usage.md               # using the app from a phone
 docs/ios-shortcut.md              # Apple Pay Shortcut setup
 docs/archive/{specs,plans}/       # early design docs (v2, history page, categoriser, trips)
-docs/linkedin/                    # LinkedIn series about the project, with its images
+docs/images/                      # screenshots shown in the README
+docs/linkedin/                    # LinkedIn drafts and images (local only, ignored by git)
 ```
 
 ## Data Model

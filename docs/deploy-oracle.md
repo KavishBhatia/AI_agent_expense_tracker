@@ -77,10 +77,12 @@ Note: Docker publishes ports by editing iptables itself, so `ufw` rules do not r
 ## 4. Get the code and configure it
 
 ```bash
-git clone https://github.com/KavishBhatia/AI_agent_expense_tracker.git
+git clone https://github.com/KavishBhatia/expenseai.git AI_agent_expense_tracker
 cd AI_agent_expense_tracker
 mkdir -p data/config && sudo chown -R 1000:1000 data     # the container runs as uid 1000
 ```
+
+The GitHub repository is called `expenseai`. The clone command puts it in a folder named `AI_agent_expense_tracker` on purpose: the rest of this guide, the cron job and the deploy script use that server folder name. A server that was cloned before the rename keeps working (GitHub redirects the old address); the folder name does not have to change.
 
 `data/` now belongs to uid 1000, not to your login user (`ubuntu`), so **later commands that write into it need `sudo`** (copying databases or credentials in, for example). Reading works without it.
 
