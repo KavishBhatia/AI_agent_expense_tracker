@@ -68,7 +68,7 @@ flowchart LR
 If the Gemini call fails (rate limit, outage, bad key), the chat still saves your expense:
 
 1. **Backup AI (optional):** with `GROQ_API_KEY` set, the message goes to Groq to extract store, purpose, amount, category and date. **Privacy:** only the text you typed and today's date are sent, never your stored expenses, and only when Gemini has failed.
-2. **Offline rules:** with no key, or if Groq fails too, built-in rules read messages like `€9.49 at Edeka for milk`, `Aldi for pink dress 12,50` or `bei Rewe 12,50`. Unusual phrasing becomes *Miscellaneous*.
+2. **Offline rules:** with no key, or if Groq fails too, built-in rules read messages like `€9.49 at Edeka for milk`, `Aldi for pink sweater 12,50` or `bei Rewe 12,50`. Unusual phrasing becomes *Miscellaneous*.
 
 Expenses saved this way are flagged (`source` = `chat_backup_ai` / `chat_offline`). When Gemini is back, open **History** and click **Re-check with Gemini**; only flagged rows are re-categorised, and rows you edited yourself are left alone. Duplicates are blocked while offline. Sub-items and spending questions need Gemini. CSV import and receipt scanning are unchanged.
 
