@@ -96,3 +96,9 @@
 - [ ] Backup alert: needs a success marker written by `scripts/backup_db.py` (the current metric is the newest backup file's time, and a deploy's safety copy also updates it)
 - [ ] Renew the Grafana access token before it expires (Grafana Cloud, Access Policies), then change `GRAFANA_CLOUD_TOKEN` on the server
 - [ ] Consider a shorter alert wait (5 instead of 10 minutes) if 15 minutes to an email is too slow
+
+## Sharing (2026-12)
+- [x] Repository renamed to `expenseai`, with a description and topics; README refreshed and README facts checked by tests (PRs #90, #91)
+- [x] LinkedIn series: five posts drafted; drafts and images stay local and are not tracked by git (`docs/linkedin/` is ignored); Post 1 published
+- [ ] Publish Posts 2 to 5 (one every 2 to 3 days), updating the test count in Post 4 on the day
+- [ ] dev.to article (about 1,200 to 1,800 words): the fallback chain, tests and mutation checks, running it for free with monitoring; outline first, written in the author's own words
