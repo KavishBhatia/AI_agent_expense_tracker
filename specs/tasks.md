@@ -91,7 +91,8 @@
 - [x] Grafana dashboard file and the `ExpenseAIScrapeDown` alert rule (down or missing for 10 minutes); import steps in the deploy guide; alert fired and the email arrived in a real test (PRs #83, #84)
 - [x] Counters start at 0 so the first event after a restart counts; Shortcut requests counted by outcome; counting can never change a response (PR #85)
 - [x] Shortcut guide: send "Amount at Merchant", show the server's answer, troubleshooting by dashboard panel (PR #86)
-- [ ] Edit the Shortcut on the phone (`at` between amount and merchant), then the real Apple Pay payment; read the notification and the panel "Apple Pay Shortcut requests by outcome"
+- [x] Real Apple Pay payments (Edeka, Netto) saved through the Shortcut with the merchant popup; working setup in `docs/ios-shortcut.md`
+- [ ] Check once that `at` between amount and a NEW shop name saves the merchant (the two real payments were known shops)
 - [ ] Backup alert: needs a success marker written by `scripts/backup_db.py` (the current metric is the newest backup file's time, and a deploy's safety copy also updates it)
 - [ ] Renew the Grafana access token before it expires (Grafana Cloud, Access Policies), then change `GRAFANA_CLOUD_TOKEN` on the server
 - [ ] Consider a shorter alert wait (5 instead of 10 minutes) if 15 minutes to an email is too slow
